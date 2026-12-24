@@ -1,0 +1,25 @@
+{
+  "scales": {
+    "aeolian": { "name": "Natürliches Moll", "intervals": "1 2 ♭3 4 5 ♭6 ♭7" },
+    "phrygian": { "name": "Phrygisch", "intervals": "1 ♭2 ♭3 4 5 ♭6 ♭7" },
+    "phrygianDominant": { "name": "Phrygisch-dominant", "intervals": "1 ♭2 3 4 5 ♭6 ♭7" },
+    "dorian": { "name": "Dorisch", "intervals": "1 2 ♭3 4 5 6 ♭7" },
+    "blues": { "name": "Blues-Skala", "intervals": "1 ♭3 4 ♭5 5 ♭7" },
+    "minorPentatonic": { "name": "Moll-Pentatonik", "intervals": "1 ♭3 4 5 ♭7" },
+    "harmonicMinor": { "name": "Harmonisch Moll", "intervals": "1 2 ♭3 4 5 ♭6 7" },
+    "melodicMinor": { "name": "Melodisch Moll", "intervals": "1 2 ♭3 4 5 6 7" },
+    "mixolydian": { "name": "Mixolydisch", "intervals": "1 2 3 4 5 6 ♭7" },
+    "lydian": { "name": "Lydisch", "intervals": "1 2 3 ♯4 5 6 7" },
+    "locrian": { "name": "Lokrisch", "intervals": "1 ♭2 ♭3 4 ♭5 ♭6 ♭7" },
+    "altered": { "name": "Alteriert", "intervals": "1 ♭2 ♯2 3 ♭5 ♯5 ♭7" },
+    "doubleHarmonic": { "name": "Doppelharmonisch Dur", "intervals": "1 ♭2 3 4 5 ♭6 7" },
+    "hungarianMinor": { "name": "Ungarisch Moll", "intervals": "1 2 ♭3 ♯4 5 ♭6 7" }
+  },
+  "styles": [
+    { "id": "doom", "name": "Doom", "default": "aeolian", "more": ["blues", "phrygian", "harmonicMinor"] },
+    { "id": "metal", "name": "Metal", "default": "phrygian", "more": ["aeolian", "harmonicMinor", "locrian"] },
+    { "id": "oriental", "name": "Orientalisch", "default": "phrygianDominant", "more": ["doubleHarmonic", "hungarianMinor"] },
+    { "id": "jazz", "name": "Jazz", "default": "dorian", "more": ["mixolydian", "lydian", "melodicMinor", "altered"] },
+    { "id": "blues", "name": "Blues", "default": "blues", "more": ["minorPentatonic", "mixolydian"] }
+  ]
+}
