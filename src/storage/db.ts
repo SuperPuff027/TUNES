@@ -30,10 +30,15 @@ export async function listTakes(): Promise<Take[]> {
   const all = (await run<Take[]>('readonly', (t) => t.getAll())) ?? [];
   return all.sort((a, b) => b.createdAt - a.createdAt);
 }
-export const loadAudio = (id: string): Promise<Blob | undefined> => run<Blob | undefined>('readonly', (_, a) => a.get(id));
+export async function loadAudio(id: string): Promise<Blob | undefined> {
+  const data = await run<Blob | ArrayBuffer | undefined>('readonly', (_, a) => a.get(id));
+  return data instanceof ArrayBuffer ? new Blob([data], { type: 'audio/wav' }) : data;
+}
 /** Ohne `audio` bleibt eine vorhandene Tonaufnahme erhalten. */
 export async function saveTake(take: Take, audio?: Blob | null): Promise<void> {
-  await run('readwrite', (t, a) => { t.put(take); if (audio) a.put(audio, take.id); });
+  // Als ArrayBuffer: Safari kann gespeicherte Blobs später mitunter nicht mehr lesen
+  const data = audio ? await audio.arrayBuffer() : null;
+  await run('readwrite', (t, a) => { t.put(take); if (data) a.put(data, take.id); });
 }
 export async function deleteTake(id: string): Promise<void> {
   await run('readwrite', (t, a) => { t.delete(id); a.delete(id); });

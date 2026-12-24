@@ -1,5 +1,5 @@
 import workletUrl from './worklet.ts?worker&url';
-import { audioContext } from './context';
+import { audioContext, setAudioSession } from './context';
 import type { DetectorConfig, NoteEvent } from './tracker';
 import type { FromWorklet, ToWorklet } from './worklet';
 
@@ -29,9 +29,18 @@ export class MicSession {
 
   static async open(cfg: DetectorConfig, handlers: MicHandlers): Promise<MicSession> {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('insecure');
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
+    setAudioSession('play-and-record');
+    // Safari startet Audio nur direkt aus dem Tippen heraus, also noch vor der Mikrofonfrage
+    audioContext().catch(() => undefined);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+    } catch (e) {
+      setAudioSession('playback');
+      throw e;
+    }
     try {
       const ctx = await audioContext();
       modulesLoaded ??= ctx.audioWorklet.addModule(workletUrl).catch((e: unknown) => { modulesLoaded = null; throw e; });
@@ -46,6 +55,7 @@ export class MicSession {
       return session;
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
+      setAudioSession('playback');
       throw e;
     }
   }
@@ -74,6 +84,7 @@ export class MicSession {
     this.node.disconnect();
     this.sink.disconnect();
     this.stream.getTracks().forEach((t) => t.stop());
+    setAudioSession('playback');
     const samples = this.pcm.reduce((n, c) => n + c.length, 0);
     return {
       startedAt: this.startedAt,

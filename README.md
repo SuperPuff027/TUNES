@@ -1,6 +1,6 @@
 # Tunes
 
-Browser-App (PWA) für Chrome auf Android: erkennt gespielte Gitarrentöne, zeigt sie auf dem Griffbrett und schlägt passende Akkorde und Skalentöne vor. Läuft offline, ohne Account; alle Daten bleiben auf dem Gerät.
+Browser-App (PWA) für Chrome auf Android und Safari auf dem iPhone (ab iOS 16.4): erkennt gespielte Gitarrentöne, zeigt sie auf dem Griffbrett und schlägt passende Akkorde und Skalentöne vor. Läuft offline, ohne Account; alle Daten bleiben auf dem Gerät.
 
 ## Entwickeln
 

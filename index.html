@@ -8,6 +8,11 @@
   <title>Tunes</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tunes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
   <div id="app">
@@ -81,6 +86,7 @@
       <label class="switch"><input type="checkbox" id="lefty" role="switch"><span>Linkshänder (gespiegelt)</span></label>
       <label class="switch"><input type="checkbox" id="lowOnTop" role="switch"><span>Tiefe Saite oben</span></label>
       <button id="install" hidden>Zum Startbildschirm hinzufügen</button>
+      <p id="iosInstall" hidden>Installieren: Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Nimm erst danach auf. Safari löscht Aufnahmen sonst, wenn du die Seite länger nicht öffnest, und die installierte App hat ihren eigenen Speicher.</p>
       <h3>Farben</h3>
       <div class="legend all" id="legend2"></div>
       <h3>Gut zu wissen</h3>

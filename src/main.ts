@@ -8,6 +8,7 @@ import { CHORD_TYPES, chordKey, chordTones, chordsWithTone, nextChords, recogniz
 import { choosePosition, type BoardView, type Position } from './music/fretboard';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
 import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
+import { isIOS, isInstalled } from './platform';
 import { SNAPS, quantize, type Snap, type Take, type TakeNote } from './music/take';
 import { voicingsByPosition, type Voicing } from './music/voicings';
 import { buildBackup, parseBackup } from './storage/backup';
@@ -50,6 +51,8 @@ let mic: MicSession | null = null;
 let metronome: Metronome | null = null;
 let wakeLock: WakeLockSentinel | null = null;
 let recordLimit = 0;
+/** Tonaufnahme der offenen Aufnahme, vorab geladen: Safari erlaubt Ton nur unmittelbar nach dem Tippen. */
+let audio: { id: string; blob: Blob | undefined } | null = null;
 let scale: Scale = scaleFor(set.style, set.root, set.scale);
 
 const tuning = (): number[] => tuningById(set.tuning).midi;
@@ -350,7 +353,7 @@ $('panel').addEventListener('keydown', (e) => {
 
 function micError(e: unknown): string {
   const name = e instanceof DOMException ? e.name : '';
-  if (name === 'NotAllowedError') return 'Das Mikrofon ist nicht freigegeben. Erlaube es in Chrome in den Website-Einstellungen.';
+  if (name === 'NotAllowedError') return 'Das Mikrofon ist nicht freigegeben. ' + (isIOS ? 'Erlaube es in den iPhone-Einstellungen unter Apps, Safari, Mikrofon, und lade die Seite neu.' : 'Erlaube es in Chrome in den Website-Einstellungen.');
   if (name === 'NotFoundError') return 'Kein Mikrofon gefunden.';
   if (e instanceof Error && e.message === 'insecure') return 'Das Mikrofon funktioniert nur über HTTPS.';
   return 'Das Mikrofon lässt sich nicht starten. Vielleicht nutzt es gerade eine andere App.';
@@ -467,6 +470,7 @@ async function finishRecording(): Promise<void> {
     gridOffset: withMetro ? latency : notes[0]?.start ?? 0,
   };
   s.take = take;
+  audio = { id: take.id, blob: cap.wav };
   s.live = [];
   s.panel = 'take';
   if (notes[0]) show(notes[0]);
@@ -541,7 +545,8 @@ async function startPlayback(): Promise<void> {
   s.noteIndex = -1;
   try {
     const notes = quantize(take.notes, take.bpm, take.snap, take.gridOffset);
-    const blob = take.snap === 'off' ? await loadAudio(take.id) : undefined;
+    if (take.snap === 'off' && audio?.id !== take.id) audio = { id: take.id, blob: await loadAudio(take.id) };
+    const blob = take.snap === 'off' ? audio?.blob : undefined;
     const handlers = {
       onTime: (t: number): void => {
         let i = -1;
@@ -555,7 +560,7 @@ async function startPlayback(): Promise<void> {
     };
     s.playing = blob ? await playRecording(blob, set.rate, handlers) : await playNotes(notes, set.rate, handlers);
   } catch (e) {
-    report('Die Aufnahme lässt sich nicht abspielen.')(e);
+    report(e instanceof DOMException && e.name === 'NotAllowedError' ? 'Tippe bitte noch einmal auf Play.' : 'Die Aufnahme lässt sich nicht abspielen.')(e);
   }
   s.busy = false;
   render();
@@ -614,6 +619,7 @@ function removeNote(): void {
 function closeTake(): void {
   stopPlayback();
   s.take = null; s.noteIndex = -1; s.selected = null; s.panel = 'none'; s.back = 'none'; s.chord = null; s.chordNotes = [];
+  audio = null;
 }
 
 async function showTakes(): Promise<void> {
@@ -637,6 +643,7 @@ async function openTake(id: string): Promise<void> {
   Object.assign(set, { tuning: take.tuning, frets: take.frets, style: take.style, scale: take.scale, root: take.root, bpm: take.bpm, snap: take.snap });
   storeSettings(set);
   s.take = take;
+  loadAudio(id).then((blob) => { if (s.take?.id === id) audio = { id, blob }; }).catch(console.error);
   s.panel = 'take';
   if (take.notes[0]) show(take.notes[0]);
   $<HTMLDialogElement>('takesDialog').close();
@@ -652,11 +659,27 @@ async function removeTake(id: string): Promise<void> {
   render();
 }
 
+/** iPhone: Downloads aus installierten Web-Apps sind unzuverlässig, das Teilen-Menü bietet „In Dateien sichern“. */
+async function shareFile(file: File): Promise<boolean> {
+  if (!navigator.canShare?.({ files: [file] })) return false;
+  try {
+    await navigator.share({ files: [file] });
+  } catch (e) {
+    const name = e instanceof DOMException ? e.name : '';
+    // Das Packen kann länger dauern, als Safari das Tippen gelten lässt
+    if (name === 'NotAllowedError') toast('Die Sicherung ist fertig.', { text: 'Teilen', run: () => void shareFile(file) });
+    else if (name !== 'AbortError') throw e;
+  }
+  return true;
+}
+
 $('export').addEventListener('click', () => void (async () => {
   const file = await buildBackup(await listTakes(), loadAudio);
+  const name = `tunes-${new Date().toLocaleDateString('sv-SE')}.zip`;
+  if (isIOS && await shareFile(new File([file], name, { type: 'application/zip' }))) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
-  a.download = `tunes-${new Date().toLocaleDateString('sv-SE')}.zip`;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 })().catch(report('Der Export ist fehlgeschlagen.')));
@@ -739,6 +762,8 @@ interface InstallEvent extends Event { prompt(): Promise<void> }
 let installEvent: InstallEvent | null = null;
 window.addEventListener('beforeinstallprompt', (e) => { installEvent = e as InstallEvent; $('install').hidden = false; });
 $('install').addEventListener('click', () => { void installEvent?.prompt(); $('install').hidden = true; });
+
+$('iosInstall').hidden = !isIOS || isInstalled();
 
 async function setupOffline(): Promise<void> {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
