@@ -7,6 +7,7 @@ import { playNote, strum } from './audio/synth';
 import type { DetectorConfig, NoteEvent } from './audio/tracker';
 import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
 import { choosePosition, togglePosition, type BoardView, type Position } from './music/fretboard';
+import { fittingChords, impliedRoot, intervalName, pickVaried, type FittingChord } from './music/harmony';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
 import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
 import { isIOS, isInstalled } from './platform';
@@ -219,20 +220,38 @@ function chordPanel(c: Chord): string {
     <button data-do="next" aria-label="Nächste Lage" ${s.group < s.groups.length - 1 ? '' : 'disabled'}>›</button></nav>`;
 }
 
+/** Folgeakkorde für einen Klang ohne Namen, mit kurzer Begründung aus der Stimmführung. */
+function fittingRows(midis: number[]): string {
+  const all = fittingChords(midis, scale, set.style === NO_STYLE ? [] : styleById(set.style).chords);
+  const row = (title: string, list: FittingChord[]): string => list.length ? `<p>${title}</p><div class="wrap">${list.map((f) => {
+    const names = chordTones(f.chord, scale);
+    const tone = (pc: number): string => localName(names[f.chord.pcs.indexOf(pc)], set.naming);
+    const why = [
+      f.stay.length ? `${f.stay.map(label).join(' ')} ${f.stay.length > 1 ? 'bleiben' : 'bleibt'}` : '',
+      ...f.moves.map((m) => `${label(m.from)}→${tone(m.to)}`),
+    ].filter(Boolean).join(', ');
+    return `<button data-chord="${chordKey(f.chord)}">${chordName(f.chord)}<small>${f.resolves ? 'löst auf: ' : ''}${why}</small></button>`;
+  }).join('')}</div>` : '';
+  return row(`Passt danach (Grundton wirkt wie ${label(impliedRoot(midis))}):`, pickVaried(all.filter((f) => f.inScale), 12))
+    + row('Passt auch, mit Tönen außerhalb der Skala:', pickVaried(all.filter((f) => !f.inScale), 8));
+}
+
 function chordModePanel(): string {
   const midis = s.chordNotes.map((n) => n.midi);
   const tones = [...new Set([...midis].sort((a, b) => a - b).map(mod12))].map(label).join(' ');
   const matches = recognizeChord(midis);
-  const title = matches.length ? chordName(matches[0].chord) : midis.length && s.mode !== 'chord' ? 'Kein Akkord' : 'Akkord';
+  const unnamed = !matches.length && new Set(midis.map(mod12)).size > 1;
+  const title = matches.length ? chordName(matches[0].chord) : unnamed ? intervalName(midis) ?? 'Eigener Klang' : 'Akkord';
   let html = `<header><h2>${title}<small>${tones || 'Noch keine Töne'}</small></h2>${s.mode === 'chord' ? '' : closeButton}</header>`;
   if (matches.length) {
     html += `<div class="wrap">${matches.map((m, i) => `<button class="${i ? '' : 'best'}" data-chord="${chordKey(m.chord)}">${chordName(m.chord)}${m.withoutFifth ? '<small>ohne Quinte</small>' : ''}</button>`).join('')}</div>`;
-  } else if (s.mode !== 'chord') {
-    html += `<p>${midis.length ? 'Diese Töne ergeben keinen der bekannten Akkorde.' : 'Es wurde kein Ton erkannt.'}</p>`;
+  } else if (s.mode !== 'chord' && !midis.length) {
+    html += '<p>Es wurde kein Ton erkannt.</p>';
   }
-  if (!matches.length && new Set(midis.map(mod12)).size > 1) {
+  if (unnamed) {
+    if (s.mode !== 'chord' || s.manual) html += fittingRows(midis);
     const inside = chordsContaining(midis, scale, set.onlyStyle);
-    if (inside.length) html += `<p>Diese Akkorde enthalten alle Töne:</p><div class="wrap">${inside.slice(0, 16).map((c) => `<button data-chord="${chordKey(c)}">${chordName(c)}</button>`).join('')}</div>`;
+    if (inside.length) html += `<p>Akkorde, in denen alle deine Töne stecken:</p><div class="wrap">${inside.slice(0, 16).map((c) => `<button data-chord="${chordKey(c)}">${chordName(c)}</button>`).join('')}</div>`;
   }
   if ((s.mode !== 'chord' || s.manual) && matches.length) {
     const next = nextChords(matches[0].chord, scale, set.style === NO_STYLE ? [] : styleById(set.style).chords);
@@ -362,7 +381,7 @@ function openChord(key: string): void {
   s.groups = voicingsByPosition(chord, tuning(), set.frets);
   s.variant = 0;
   // Nahe beim gewählten Ton beginnen
-  const near = s.back === 'chordMode' ? 0 : s.back === 'seq' ? s.seq[s.step]?.fret ?? 0 : s.selected?.fret ?? 0;
+  const near = s.back === 'chordMode' ? Math.min(...s.chordNotes.map((n) => n.fret).filter((f) => f > 0), 99) % 99 : s.back === 'seq' ? s.seq[s.step]?.fret ?? 0 : s.selected?.fret ?? 0;
   s.group = s.groups.reduce((best, g, i) => (Math.abs(g[0].position - near) < Math.abs(s.groups[best][0].position - near) ? i : best), 0);
   s.panel = 'chord';
   showVoicing();

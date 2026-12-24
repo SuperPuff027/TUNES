@@ -80,7 +80,7 @@ export const hasPerfectFifth = (c: Chord): boolean => c.type.intervals.some((i) 
 export interface NextChord { chord: Chord; common: number; inScale: boolean }
 
 /** Wie üblich ein Grundtonschritt klingt (Halbtöne aufwärts): Quarte und Quinte zuerst, Tritonus zuletzt. */
-const MOTION = [5, 3, 2, 3, 3, 0, 6, 1, 3, 3, 2, 4];
+export const MOTION = [5, 3, 2, 3, 3, 0, 6, 1, 3, 3, 2, 4];
 
 /**
  * Folgeakkorde: erst Akkorde der Skala, dann nach Zahl gemeinsamer Töne.
