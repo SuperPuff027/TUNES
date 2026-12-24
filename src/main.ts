@@ -4,7 +4,7 @@ import { MicSession } from './audio/mic';
 import { playNotes, playRecording, type Playback } from './audio/player';
 import { Metronome, playNote, strum } from './audio/synth';
 import type { NoteEvent } from './audio/tracker';
-import { CHORD_TYPES, chordKey, chordTones, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
+import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
 import { choosePosition, type BoardView, type Position } from './music/fretboard';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
 import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
@@ -22,8 +22,8 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeA
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-type Mode = 'idle' | 'record' | 'chord';
-type Panel = 'none' | 'take' | 'chordMode' | 'chord';
+type Mode = 'idle' | 'record' | 'chord' | 'seq';
+type Panel = 'none' | 'take' | 'chordMode' | 'seq' | 'chord';
 interface LiveNote extends Position { id: number; midi: number; start: number; end: number }
 
 const MAX_SECONDS = 600;
@@ -41,6 +41,10 @@ const s = {
   playIndex: -1,
   live: [] as LiveNote[],
   chordNotes: [] as (Position & { midi: number; id: number })[],
+  /** Akkordtöne werden nur angetippt, ohne Mikrofon. */
+  manual: false,
+  seq: [] as (Position & { midi: number })[],
+  step: -1,
   chord: null as Chord | null,
   groups: [] as Voicing[][],
   group: 0,
@@ -68,7 +72,11 @@ const stringName = (i: number): string => {
 
 const board = new Board($('board'), tapBoard, (v) => { s.view = v; render(); });
 
+/** Die eingegebene Tonfolge oder ein daraus geöffneter Akkord ist zu sehen. */
+const seqOpen = (): boolean => s.panel === 'seq' || (s.panel === 'chord' && s.back === 'seq');
+
 function playedPositions(): Position[] {
+  if (seqOpen()) return s.mode === 'seq' || !s.seq[s.step] ? s.seq : [s.seq[s.step]];
   if (s.mode === 'record') return s.live.slice(-1);
   if (s.mode === 'chord' || s.panel === 'chordMode' || (s.panel === 'chord' && s.back === 'chordMode')) return s.chordNotes;
   if (s.playing) return s.take?.notes[s.playIndex] ? [s.take.notes[s.playIndex]] : [];
@@ -86,7 +94,7 @@ function render(): void {
   const played = playedPositions();
   board.render({
     tuning: tuning(), frets: set.frets, scale, label, mirror: set.lefty, lowOnTop: set.lowOnTop, view: s.view,
-    played, echo: played.length === 1 && s.mode !== 'chord' && s.panel !== 'chordMode',
+    played, echo: played.length === 1 && s.mode !== 'chord' && s.mode !== 'seq' && s.panel !== 'chordMode',
     voicing: s.panel === 'chord' ? s.groups[s.group]?.[s.variant] ?? null : null,
     chordRoot: s.chord?.root ?? -1,
   });
@@ -124,11 +132,16 @@ function renderControls(): void {
   const rec = $<HTMLButtonElement>('record');
   rec.classList.toggle('on', s.mode === 'record');
   rec.querySelector('span')!.textContent = s.mode === 'record' ? 'Stopp' : 'Record';
-  rec.disabled = s.busy || s.mode === 'chord';
+  rec.disabled = s.busy || s.mode === 'chord' || s.mode === 'seq';
   const chord = $<HTMLButtonElement>('chordMode');
-  chord.classList.toggle('on', s.mode === 'chord');
-  chord.textContent = s.mode === 'chord' ? 'Akkord fertig' : 'Akkord einspielen';
-  chord.disabled = s.busy || s.mode === 'record';
+  const listening = s.mode === 'chord' && !s.manual;
+  chord.classList.toggle('on', listening);
+  chord.textContent = listening ? 'Akkord fertig' : 'Akkord einspielen';
+  chord.disabled = s.busy || (s.mode !== 'idle' && !listening);
+  const input = $<HTMLButtonElement>('input');
+  input.classList.toggle('on', typing());
+  input.textContent = typing() ? 'Fertig' : 'Eingeben';
+  input.disabled = s.busy || (s.mode !== 'idle' && !typing());
   const play = $<HTMLButtonElement>('play');
   play.classList.toggle('on', !!s.playing);
   play.textContent = s.playing ? 'Stopp' : 'Play';
@@ -140,6 +153,8 @@ function renderControls(): void {
 
 function statusText(): string {
   const p = playedPositions();
+  if (s.mode === 'seq') return s.seq.length ? `${plural(s.seq.length, 'Ton', 'Töne')}, zuletzt ${label(mod12(s.seq[s.seq.length - 1].midi))}` : 'Töne der Reihe nach antippen';
+  if (typing()) return s.chordNotes.length ? 'Weitere Akkordtöne antippen, nochmal antippen entfernt' : 'Akkordtöne antippen';
   if (s.mode === 'chord') return s.chordNotes.length ? 'Weitere Akkordtöne spielen oder antippen' : 'Akkordtöne nacheinander spielen oder antippen';
   if (p.length === 1) {
     const pc = mod12(midiAt(p[0]));
@@ -154,24 +169,25 @@ function statusText(): string {
 
 function renderStrip(): void {
   const el = $('strip');
-  const notes: { midi: number; dur: number }[] = s.mode === 'record' ? s.live.map((n) => ({ midi: n.midi, dur: n.end - n.start })) : s.take?.notes ?? [];
-  el.hidden = !notes.length;
+  const notes: { midi: number; dur: number }[] = seqOpen() ? s.seq.map((n) => ({ midi: n.midi, dur: 0 })) : s.mode === 'record' ? s.live.map((n) => ({ midi: n.midi, dur: n.end - n.start })) : s.take?.notes ?? [];
+  el.hidden = !notes.length && s.mode !== 'seq'; // von Anfang an Platz halten, sonst verrutscht das Griffbrett
   if (el.hidden) { el.innerHTML = ''; return; }
+  const current = seqOpen() ? s.step : s.noteIndex;
   el.innerHTML = notes.map((n, i) => {
     const pc = mod12(n.midi);
     const cls = [isForeign(scale, pc) ? 'foreign' : '', i === s.playIndex ? 'now' : ''].join(' ');
-    return `<button data-i="${i}" class="${cls}" aria-pressed="${i === s.noteIndex}" style="width:${Math.min(110, 34 + Math.max(0, n.dur) * 40)}px">${label(pc)}</button>`;
+    return `<button data-i="${i}" class="${cls}" aria-pressed="${i === current}" style="width:${Math.min(110, 34 + Math.max(0, n.dur) * 40)}px">${label(pc)}</button>`;
   }).join('');
-  const focus = s.mode === 'record' ? notes.length - 1 : s.playing ? s.playIndex : s.noteIndex;
+  const focus = s.mode === 'record' ? notes.length - 1 : s.playing ? s.playIndex : current;
   const chip = el.children[focus] as HTMLElement | undefined;
   if (chip) el.scrollLeft = chip.offsetLeft - el.offsetLeft - el.clientWidth / 2;
 }
 
 function renderChords(): void {
   const el = $('chordList');
-  const single = s.mode !== 'chord' && s.panel !== 'chordMode' ? s.selected ?? (s.mode === 'record' ? s.live[s.live.length - 1] : null) : null;
+  const single = seqOpen() ? s.seq[s.step] ?? null : s.mode !== 'chord' && s.panel !== 'chordMode' ? s.selected ?? (s.mode === 'record' ? s.live[s.live.length - 1] : null) : null;
   if (!single) {
-    el.textContent = s.panel === 'chordMode' || s.back === 'chordMode' ? '' : 'Tippe einen Ton an, dann stehen hier passende Akkorde.';
+    el.textContent = seqOpen() ? '' : s.panel === 'chordMode' || s.back === 'chordMode' ? '' : 'Tippe einen Ton an, dann stehen hier passende Akkorde.';
     return;
   }
   const list = chordsWithTone(mod12(midiAt(single)), scale, set.onlyStyle, set.chordType);
@@ -190,6 +206,11 @@ function renderPanel(): void {
   if (document.activeElement?.id === 'takeName' && s.panel === 'take') return; // beim Tippen nicht neu aufbauen
   if (s.panel === 'chord' && s.chord) el.innerHTML = chordPanel(s.chord);
   else if (s.panel === 'chordMode') el.innerHTML = chordModePanel();
+  else if (s.panel === 'seq') {
+    el.innerHTML = seqPanel();
+    const row = el.querySelector<HTMLElement>('[aria-current]');
+    if (row) el.scrollTop = row.offsetTop - el.offsetTop - el.clientHeight / 2 + 19;
+  }
   else if (s.panel === 'take' && s.take) el.innerHTML = takePanel(s.take);
   else el.innerHTML = '';
 }
@@ -198,7 +219,7 @@ function chordPanel(c: Chord): string {
   const group = s.groups[s.group];
   const v = group?.[s.variant];
   const tones = chordTones(c, scale).map((t) => localName(t, set.naming)).join(' ');
-  return `<header>${s.back === 'chordMode' ? '<button class="icon" data-do="back" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' : ''}
+  return `<header>${s.back !== 'none' ? '<button class="icon" data-do="back" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' : ''}
     <h2>${chordName(c)}<small>${tones}</small></h2>
     <button class="icon" data-do="listen" aria-label="Akkord anhören"><svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9zM17.5 9a4 4 0 010 6"/></svg></button>${closeButton}</header>
     ${v ? shapeSvg(v, tuning(), c.root, label, set.lefty, set.lowOnTop) : '<p>Kein spielbarer Griff.</p>'}
@@ -211,18 +232,37 @@ function chordModePanel(): string {
   const midis = s.chordNotes.map((n) => n.midi);
   const tones = [...new Set([...midis].sort((a, b) => a - b).map(mod12))].map(label).join(' ');
   const matches = recognizeChord(midis);
-  const title = matches.length ? chordName(matches[0].chord) : midis.length ? 'Kein Akkord' : 'Akkord';
+  const title = matches.length ? chordName(matches[0].chord) : midis.length && s.mode !== 'chord' ? 'Kein Akkord' : 'Akkord';
   let html = `<header><h2>${title}<small>${tones || 'Noch keine Töne'}</small></h2>${s.mode === 'chord' ? '' : closeButton}</header>`;
   if (matches.length) {
     html += `<div class="wrap">${matches.map((m, i) => `<button class="${i ? '' : 'best'}" data-chord="${chordKey(m.chord)}">${chordName(m.chord)}${m.withoutFifth ? '<small>ohne Quinte</small>' : ''}</button>`).join('')}</div>`;
   } else if (s.mode !== 'chord') {
     html += `<p>${midis.length ? 'Diese Töne ergeben keinen der bekannten Akkorde.' : 'Es wurde kein Ton erkannt.'}</p>`;
   }
-  if (s.mode !== 'chord' && matches.length) {
-    const next = nextChords(matches[0].chord, scale);
+  if (!matches.length && new Set(midis.map(mod12)).size > 1) {
+    const inside = chordsContaining(midis, scale, set.onlyStyle);
+    if (inside.length) html += `<p>Diese Akkorde enthalten alle Töne:</p><div class="wrap">${inside.slice(0, 16).map((c) => `<button data-chord="${chordKey(c)}">${chordName(c)}</button>`).join('')}</div>`;
+  }
+  if ((s.mode !== 'chord' || s.manual) && matches.length) {
+    const next = nextChords(matches[0].chord, scale, set.style === NO_STYLE ? [] : styleById(set.style).chords);
     html += `<p>Passt danach, mit Zahl der gemeinsamen Töne:</p><div class="wrap">${next.map((n) => `<button data-chord="${chordKey(n.chord)}"${n.inScale ? '' : ' title="nicht in der Skala"'}>${chordName(n.chord)}<small>${n.common}${n.inScale ? '' : ' · außerhalb'}</small></button>`).join('')}</div>`;
   }
   return html;
+}
+
+function seqPanel(): string {
+  const done = s.mode !== 'seq';
+  const head = `<header><h2>Tonfolge<small>${s.seq.length ? 'Passende Akkorde zu jedem Ton' : 'Noch keine Töne'}</small></h2>${done ? closeButton : ''}</header>`;
+  const rows = s.seq.map((n, i) => {
+    const pc = mod12(n.midi);
+    const foreign = isForeign(scale, pc);
+    // Zu skalenfremden Tönen gibt es im Stil keinen Akkord, daher dort alle zeigen
+    const list = chordsWithTone(pc, scale, set.onlyStyle && !foreign, set.chordType);
+    return `<div class="step${foreign ? ' foreign' : ''}"${i === s.step ? ' aria-current="true"' : ''}><button data-step="${i}" aria-label="Ton ${i + 1}: ${label(pc)}${foreign ? ', nicht in der Skala' : ''}">${label(pc)}</button><div>${
+      list.map((c) => `<button data-chord="${chordKey(c)}" data-at="${i}">${chordName(c)}</button>`).join('') || '<p>Kein Akkord dieser Art</p>'}</div></div>`;
+  }).join('');
+  const tools = done ? '<button data-do="more">Weiter eingeben</button>' : `<button data-do="undoStep" ${s.seq.length ? '' : 'disabled'}>Letzten Ton entfernen</button>`;
+  return `${head}${rows}<div class="wrap">${tools}</div>`;
 }
 
 function takePanel(t: Take): string {
@@ -255,6 +295,34 @@ function toast(text: string, action?: { text: string; run: () => void }): void {
 }
 const report = (what: string) => (e: unknown): void => { console.error(e); toast(what); };
 
+// ---------- Töne eingeben ----------
+
+/** Eine Eingabe per Antippen läuft. */
+function typing(): boolean { return s.mode === 'seq' || (s.mode === 'chord' && s.manual); }
+
+function startInput(kind: 'seq' | 'chord'): void {
+  if (s.mode !== 'idle' || s.busy) return;
+  if (kind === 'chord') { void startChordMode(true); return; }
+  closeTake();
+  s.seq = [];
+  s.step = -1;
+  s.mode = 'seq';
+  s.panel = 'seq';
+  render();
+}
+function finishInput(): void {
+  if (!typing()) return;
+  s.mode = 'idle';
+  render();
+}
+$('input').addEventListener('click', () => { if (typing()) finishInput(); else $<HTMLDialogElement>('inputDialog').showModal(); });
+$('inputDialog').addEventListener('click', (e) => {
+  const kind = (e.target as HTMLElement).closest<HTMLElement>('[data-input]')?.dataset.input;
+  if (!kind) return;
+  $<HTMLDialogElement>('inputDialog').close();
+  startInput(kind as 'seq' | 'chord');
+});
+
 // ---------- Auswahl und Akkorde ----------
 
 function tapBoard(p: Position): void {
@@ -265,6 +333,12 @@ function tapBoard(p: Position): void {
   if (s.mode === 'record') {
     const last = s.live[s.live.length - 1];
     if (last && last.midi === midi) Object.assign(last, p);
+    render();
+    return;
+  }
+  if (s.mode === 'seq') {
+    s.seq.push({ ...p, midi });
+    s.step = s.seq.length - 1;
     render();
     return;
   }
@@ -283,7 +357,13 @@ function tapBoard(p: Position): void {
   } else {
     s.noteIndex = -1;
   }
-  if (s.panel === 'chordMode' || s.back === 'chordMode') { s.panel = 'none'; s.back = 'none'; }
+  if (seqOpen() && s.seq.length > 1) toast('Tonfolge geschlossen.', { text: 'Rückgängig', run: () => {
+    if (s.mode !== 'idle' || s.busy) return;
+    closeTake();
+    s.panel = 'seq';
+    render();
+  } });
+  if (s.panel === 'chordMode' || s.panel === 'seq' || s.back !== 'none') { s.panel = 'none'; s.back = 'none'; }
   if (s.panel === 'chord') s.panel = 'none';
   s.selected = p;
   render();
@@ -293,12 +373,13 @@ function openChord(key: string): void {
   const [root, typeId] = key.split(':');
   const type = CHORD_TYPES.find((t) => t.id === typeId)!;
   const chord: Chord = { root: Number(root), type, pcs: type.intervals.map((i) => mod12(Number(root) + i.semitones)) };
-  if (s.panel !== 'chord') s.back = s.panel === 'chordMode' ? 'chordMode' : 'none';
+  finishInput();
+  if (s.panel !== 'chord') s.back = s.panel === 'chordMode' || s.panel === 'seq' ? s.panel : 'none';
   s.chord = chord;
   s.groups = voicingsByPosition(chord, tuning(), set.frets);
   s.variant = 0;
   // Nahe beim gewählten Ton beginnen
-  const near = s.back === 'chordMode' ? 0 : s.selected?.fret ?? 0;
+  const near = s.back === 'chordMode' ? 0 : s.back === 'seq' ? s.seq[s.step]?.fret ?? 0 : s.selected?.fret ?? 0;
   s.group = s.groups.reduce((best, g, i) => (Math.abs(g[0].position - near) < Math.abs(s.groups[best][0].position - near) ? i : best), 0);
   s.panel = 'chord';
   showVoicing();
@@ -312,7 +393,7 @@ function showVoicing(): void {
 
 $('chordList').addEventListener('click', (e) => {
   const key = (e.target as HTMLElement).closest<HTMLElement>('[data-chord]')?.dataset.chord;
-  if (!key || s.mode !== 'idle') return;
+  if (!key || (s.mode !== 'idle' && !typing())) return;
   stopPlayback();
   openChord(key);
 });
@@ -320,12 +401,17 @@ $('chordList').addEventListener('click', (e) => {
 $('panel').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button');
   if (!b) return;
-  if (b.dataset.chord && s.mode === 'idle') openChord(b.dataset.chord);
+  if (b.dataset.chord && (s.mode === 'idle' || typing())) {
+    if (b.dataset.at) s.step = Number(b.dataset.at);
+    openChord(b.dataset.chord);
+  } else if (b.dataset.step) selectStep(Number(b.dataset.step));
   else if (b.dataset.root) { set.root = Number(b.dataset.root); storeStyle(); }
   else if (b.dataset.shift) shiftNote(Number(b.dataset.shift));
   else switch (b.dataset.do) {
     case 'close': s.panel = 'none'; s.back = 'none'; render(); break;
-    case 'back': s.panel = 'chordMode'; s.back = 'none'; render(); break;
+    case 'more': s.mode = 'seq'; s.step = s.seq.length - 1; render(); break;
+    case 'undoStep': s.seq.pop(); s.step = s.seq.length - 1; render(); break;
+    case 'back': s.panel = s.back; s.back = 'none'; render(); break;
     case 'prev': s.group--; s.variant = 0; showVoicing(); break;
     case 'next': s.group++; s.variant = 0; showVoicing(); break;
     case 'variant': s.variant = (s.variant + 1) % s.groups[s.group].length; showVoicing(); break;
@@ -483,11 +569,13 @@ async function finishRecording(): Promise<void> {
   }
 }
 
-async function startChordMode(): Promise<void> {
+async function startChordMode(manual = false): Promise<void> {
   stopPlayback();
   s.busy = true;
   s.chordNotes = []; s.selected = null; s.noteIndex = -1; s.take = null;
   s.panel = 'chordMode'; s.back = 'none';
+  s.manual = manual;
+  if (manual) { s.mode = 'chord'; s.busy = false; render(); return; }
   s.message = 'Mikrofon startet';
   render();
   try {
@@ -527,7 +615,7 @@ document.addEventListener('visibilitychange', () => {
   // Android hält das Mikrofon im Hintergrund an; das Gespielte vorher sichern
   if (!document.hidden) return;
   void finishRecording();
-  void finishChordMode();
+  if (!typing()) void finishChordMode();
   stopPlayback();
 });
 
@@ -575,6 +663,7 @@ function persist(): void {
 
 $('strip').addEventListener('click', (e) => {
   const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
+  if (i !== undefined && seqOpen()) { selectStep(Number(i)); return; }
   if (i === undefined || !s.take || s.mode !== 'idle') return;
   stopPlayback();
   const n = s.take.notes[Number(i)];
@@ -586,6 +675,18 @@ $('strip').addEventListener('click', (e) => {
   playNote(n.midi).catch(() => undefined);
   render();
 });
+
+/** Ton der Folge ansehen: hören, Stelle und passende Akkorde zeigen. */
+function selectStep(i: number): void {
+  const n = s.seq[i];
+  if (!n) return;
+  s.step = i;
+  s.panel = 'seq';
+  s.back = 'none';
+  show(n);
+  playNote(n.midi).catch(() => undefined);
+  render();
+}
 
 function shiftNote(by: number): void {
   const n = s.take?.notes[s.noteIndex];
@@ -744,8 +845,8 @@ function changeTempo(patch: { bpm?: number; snap?: Snap }): void {
 onChange('bpm', (v) => changeTempo({ bpm: Math.max(30, Math.min(300, Math.round(Number(v)) || 100)) }));
 onChange('snap', (v) => changeTempo({ snap: v as Snap }));
 
-for (const [button, dialog] of [['openTakes', 'takesDialog'], ['openTempo', 'tempoDialog'], ['openSettings', 'settingsDialog']]) {
-  $(button).addEventListener('click', () => {
+for (const [button, dialog] of [['', 'inputDialog'], ['openTakes', 'takesDialog'], ['openTempo', 'tempoDialog'], ['openSettings', 'settingsDialog']]) {
+  if (button) $(button).addEventListener('click', () => {
     if (dialog === 'takesDialog') showTakes().catch(report('Der Speicher ist nicht erreichbar.'));
     $<HTMLDialogElement>(dialog).showModal();
   });

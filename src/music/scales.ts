@@ -2,7 +2,7 @@ import data from '../data/styles.json';
 import { mod12, parseIntervals, pcNames, spell, type Interval } from './notes';
 
 export interface ScaleDef { id: string; name: string; intervals: Interval[] }
-export interface StyleDef { id: string; name: string; default: string; more: string[] }
+export interface StyleDef { id: string; name: string; default: string; more: string[]; /** typische Akkordarten, stehen bei Vorschlägen weiter vorn */ chords: string[] }
 
 export const SCALES: Record<string, ScaleDef> = Object.fromEntries(
   Object.entries(data.scales).map(([id, s]) => [id, { id, name: s.name, intervals: parseIntervals(s.intervals) }]),

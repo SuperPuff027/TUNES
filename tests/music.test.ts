@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_CHORDS, chordTones, chordsWithTone, nextChords, recognizeChord, type Chord, hasPerfectFifth } from '../src/music/chords';
+import { ALL_CHORDS, CHORD_TYPES, chordsContaining, chordTones, chordsWithTone, nextChords, recognizeChord, type Chord, hasPerfectFifth } from '../src/music/chords';
 import { choosePosition, fretDistance, positionsOfMidi, positionsOfPc } from '../src/music/fretboard';
 import { TUNINGS, freqToMidi, localName, mod12, nameToPc } from '../src/music/notes';
 import { SCALES, STYLES, isForeign, makeScale, scaleFor, suggestRoots } from '../src/music/scales';
@@ -63,7 +63,7 @@ describe('Akkorde', () => {
     expect(names(recognizeChord([45, 48, 52, 55]).map((x) => x.chord))).toEqual(['Am7', 'C6']);
   });
   it('Folgeakkorde: erst Skala, dann gemeinsame Töne', () => {
-    const next = nextChords(recognizeChord([40, 43, 47])[0].chord, phr, 200);
+    const next = nextChords(recognizeChord([40, 43, 47])[0].chord, phr, [], 200);
     const lastIn = next.map((n) => n.inScale).lastIndexOf(true);
     expect(next.slice(0, lastIn + 1).every((n) => n.inScale)).toBe(true);
     const common = next.filter((n) => n.inScale).map((n) => n.common);
@@ -77,6 +77,20 @@ describe('Akkorde', () => {
     expect(names(list, free)).toEqual(expect.arrayContaining(['G', 'Gdim', 'E♭', 'Cm']));
     expect(free.names.every((n, pc) => nameToPc(n) === pc && !isForeign(free, pc))).toBe(true);
     expect(nextChords(list[0], free).every((n) => n.inScale)).toBe(true);
+  });
+  it('Folgeakkorde: bei Gleichstand zählen Stil und Grundtonschritt', () => {
+    const em = recognizeChord([40, 43, 47])[0].chord;
+    const at = (types: string[]) => nextChords(em, phr, types, 200).filter((n) => n.inScale && n.common === 2).map((n) => n.chord.type.id);
+    const power = at(['5']);
+    expect(power.lastIndexOf('5')).toBe(power.filter((t) => t === '5').length - 1);
+    const all = names(nextChords(em, phr, [], 200).map((n) => n.chord));
+    for (const n of ['Em7', 'Cmaj7', 'E5']) expect(all).not.toContain(n);
+    expect(all.slice(0, 8)).toEqual(expect.arrayContaining(['C', 'G', 'Am7']));
+    for (const s of STYLES) for (const id of s.chords) expect(CHORD_TYPES.map((t) => t.id)).toContain(id);
+  });
+  it('findet Akkorde zu unvollständigen Eingaben', () => {
+    expect(names(chordsContaining([40, 43], phr, true))).toEqual(expect.arrayContaining(['Em', 'C', 'Em7', 'Am7']));
+    expect(names(chordsContaining([40, 43], phr, true))).not.toContain('G');
   });
   it('Akkordtöne richtig geschrieben', () => {
     expect(chordTones(recognizeChord([40, 44, 47])[0].chord, phr)).toEqual(['E', 'G♯', 'B']);

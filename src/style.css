@@ -98,7 +98,7 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 .shape text.in { fill: var(--on-light); font-weight: 600; font-size: 10px; }
 .shape .barre { stroke: var(--chord); stroke-width: 7; stroke-linecap: round; opacity: .45; }
 
-#strip { flex: none; display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+#strip { flex: none; min-height: 34px; display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; }
 #strip button { flex: none; height: 34px; padding: 0 4px; border: 0; border-radius: 5px; background: var(--raised); font-size: 13px; }
 #strip button.foreign { color: var(--foreign); }
 #strip button[aria-pressed="true"], #strip button.now { background: var(--played); color: var(--on-light); font-weight: 600; }
@@ -108,7 +108,7 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 #record i { width: 12px; height: 12px; border-radius: 50%; background: var(--rec); }
 #record.on { background: var(--rec); color: #fff; }
 #record.on i { background: #fff; border-radius: 2px; }
-#chordMode.on { background: var(--played); border-color: var(--played); color: var(--on-light); font-weight: 600; }
+#chordMode.on, #input.on { background: var(--played); border-color: var(--played); color: var(--on-light); font-weight: 600; }
 #play.on { background: var(--raised); }
 #level { width: 44px; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; flex: none; display: none; }
 #level.on { display: block; }
@@ -141,6 +141,18 @@ dialog ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .fields > label:not(.switch) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fields select, .fields input[type=number] { background-color: var(--raised); border: 0; border-radius: 8px; height: 40px; }
 .fields input[type=number] { width: 88px; padding: 0 10px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choices button { height: auto; padding: 12px 14px; text-align: left; white-space: normal; display: grid; gap: 4px; align-content: start; }
+.choices b { font-size: 17px; }
+.choices span { color: var(--quiet); font-size: 14px; }
+.step { display: flex; align-items: center; gap: 6px; flex: none; }
+.step > button { flex: none; width: 46px; padding: 0; height: 38px; border-color: transparent; background: var(--raised); }
+.step[aria-current] > button { background: var(--played); color: var(--on-light); font-weight: 600; }
+.step.foreign > button { color: var(--foreign); }
+.step.foreign[aria-current] > button { background: var(--foreign); color: var(--on-light); }
+.step > div { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.step > div::-webkit-scrollbar { display: none; }
+.step > div button { flex: none; height: 38px; padding: 0 10px; }
 .take { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--raised); }
 .take .open { flex: 1; min-width: 0; height: auto; min-height: 52px; padding: 6px 0; border: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .take .open small { display: block; color: var(--quiet); }
@@ -158,7 +170,8 @@ dialog footer p { flex-basis: 100%; }
   .row.top, .row.actions { flex-wrap: wrap; }
   .row.chords { flex-wrap: wrap; }
   #chordList { flex-basis: 100%; }
-  #status { flex: 1 1 120px; }
+  #status { flex: 1 1 100px; }
+  .choices { grid-template-columns: 1fr; }
   #app { overflow-y: auto; }
   .stage { flex-shrink: 0; }
   .stage:has(#panel:not([hidden])) { min-height: 372px; }

@@ -16,10 +16,10 @@
     "hungarianMinor": { "name": "Ungarisch Moll", "intervals": "1 2 ♭3 ♯4 5 ♭6 7" }
   },
   "styles": [
-    { "id": "doom", "name": "Doom", "default": "aeolian", "more": ["blues", "phrygian", "harmonicMinor"] },
-    { "id": "metal", "name": "Metal", "default": "phrygian", "more": ["aeolian", "harmonicMinor", "locrian"] },
-    { "id": "oriental", "name": "Orientalisch", "default": "phrygianDominant", "more": ["doubleHarmonic", "hungarianMinor"] },
-    { "id": "jazz", "name": "Jazz", "default": "dorian", "more": ["mixolydian", "lydian", "melodicMinor", "altered"] },
-    { "id": "blues", "name": "Blues", "default": "blues", "more": ["minorPentatonic", "mixolydian"] }
+    { "id": "doom", "name": "Doom", "default": "aeolian", "more": ["blues", "phrygian", "harmonicMinor"], "chords": ["5", "min", "m7"] },
+    { "id": "metal", "name": "Metal", "default": "phrygian", "more": ["aeolian", "harmonicMinor", "locrian"], "chords": ["5", "min", "dim"] },
+    { "id": "oriental", "name": "Orientalisch", "default": "phrygianDominant", "more": ["doubleHarmonic", "hungarianMinor"], "chords": ["maj", "min", "5"] },
+    { "id": "jazz", "name": "Jazz", "default": "dorian", "more": ["mixolydian", "lydian", "melodicMinor", "altered"], "chords": ["m7", "maj7", "7", "m7b5", "6", "m6"] },
+    { "id": "blues", "name": "Blues", "default": "blues", "more": ["minorPentatonic", "mixolydian"], "chords": ["7", "m7", "5"] }
   ]
 }

@@ -68,19 +68,36 @@ export function recognizeChord(midis: number[]): ChordMatch[] {
     .sort(order);
 }
 
+/** Akkorde, die alle gespielten Töne enthalten, für unvollständig eingegebene Akkorde. */
+export function chordsContaining(midis: number[], scale: Scale, onlyInScale: boolean): Chord[] {
+  const played = [...new Set(midis.map(mod12))];
+  return ALL_CHORDS.filter((c) => played.every((pc) => c.pcs.includes(pc)) && (!onlyInScale || inScale(c, scale)))
+    .sort((a, b) => typeRank(a) - typeRank(b));
+}
+
 export const hasPerfectFifth = (c: Chord): boolean => c.type.intervals.some((i) => i.semitones === 7);
 
 export interface NextChord { chord: Chord; common: number; inScale: boolean }
 
-/** Folgeakkorde: erst Akkorde der Skala, dann nach Zahl gemeinsamer Töne. */
-export function nextChords(from: Chord, scale: Scale, count = 24): NextChord[] {
+/** Wie üblich ein Grundtonschritt klingt (Halbtöne aufwärts): Quarte und Quinte zuerst, Tritonus zuletzt. */
+const MOTION = [5, 3, 2, 3, 3, 0, 6, 1, 3, 3, 2, 4];
+
+/**
+ * Folgeakkorde: erst Akkorde der Skala, dann nach Zahl gemeinsamer Töne.
+ * Bei Gleichstand zählen die typischen Akkordarten des Stils und der Schritt des Grundtons.
+ */
+export function nextChords(from: Chord, scale: Scale, styleTypes: string[] = [], count = 24): NextChord[] {
   const source = new Set(from.pcs);
   return ALL_CHORDS.map((chord) => ({
     chord,
     common: chord.pcs.filter((pc) => source.has(pc)).length,
     inScale: inScale(chord, scale),
   }))
-    .filter((n) => !(n.common === source.size && n.chord.pcs.length === source.size))
-    .sort((a, b) => Number(b.inScale) - Number(a.inScale) || b.common - a.common || typeRank(a.chord) - typeRank(b.chord))
+    // Enthält ein Akkord den anderen ganz (Em und Em7), ist das kein Wechsel, nur eine Erweiterung
+    .filter((n) => n.common < Math.min(source.size, n.chord.pcs.length))
+    .sort((a, b) => Number(b.inScale) - Number(a.inScale) || b.common - a.common
+      || Number(styleTypes.includes(b.chord.type.id)) - Number(styleTypes.includes(a.chord.type.id))
+      || MOTION[mod12(a.chord.root - from.root)] - MOTION[mod12(b.chord.root - from.root)]
+      || typeRank(a.chord) - typeRank(b.chord))
     .slice(0, count);
 }

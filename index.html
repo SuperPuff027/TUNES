@@ -40,6 +40,7 @@
     <div class="row actions">
       <button id="record" class="main"><i></i><span>Record</span></button>
       <button id="chordMode">Akkord einspielen</button>
+      <button id="input">Eingeben</button>
       <button id="play">Play</button>
       <label class="pick small"><span class="sr">Geschwindigkeit</span><select id="rate"><option value="1">100 %</option><option value="0.75">75 %</option><option value="0.5">50 %</option></select></label>
       <div id="level" aria-hidden="true"><b></b></div>
@@ -54,6 +55,14 @@
 
     <div class="legend" id="legend"></div>
   </div>
+
+  <dialog id="inputDialog" aria-labelledby="inputTitle">
+    <header><h2 id="inputTitle">Töne eingeben</h2><button class="icon" data-close aria-label="Schließen">×</button></header>
+    <div class="choices">
+      <button data-input="seq"><b>Tonfolge</b><span>Tippe Töne der Reihe nach an. Zu jedem Ton siehst du passende Akkorde.</span></button>
+      <button data-input="chord"><b>Akkord</b><span>Tippe alle Töne des Akkords an. Du siehst seinen Namen und was danach passt.</span></button>
+    </div>
+  </dialog>
 
   <dialog id="takesDialog" aria-labelledby="takesTitle">
     <header><h2 id="takesTitle">Aufnahmen</h2><button class="icon" data-close aria-label="Schließen">×</button></header>
