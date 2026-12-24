@@ -105,11 +105,8 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 #strip button.foreign[aria-pressed="true"], #strip button.foreign.now { background: var(--foreign); color: var(--on-light); }
 
 #loadAudio { font-weight: 600; border-color: var(--played); }
-#chordMode.on, #input.on { background: var(--played); border-color: var(--played); color: var(--on-light); font-weight: 600; }
+#input.on { background: var(--played); border-color: var(--played); color: var(--on-light); font-weight: 600; }
 #play.on { background: var(--raised); }
-#level { width: 44px; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; flex: none; display: none; }
-#level.on { display: block; }
-#level b { display: block; height: 100%; background: var(--root); transform-origin: left; transform: scaleX(0); }
 #status { margin: 0; min-width: 0; flex: 1; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .switch { display: flex; align-items: center; gap: 8px; min-height: 40px; white-space: nowrap; cursor: pointer; }

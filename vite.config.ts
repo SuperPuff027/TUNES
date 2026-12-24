@@ -32,4 +32,4 @@ function offline(): Plugin {
 }
 
 // Relative Pfade: läuft unter https://<name>.github.io/TUNES/ und jeder anderen Adresse
-export default defineConfig({ base: './', plugins: [offline()], build: { target: 'es2022' }, worker: { format: 'es' } });
+export default defineConfig({ base: './', plugins: [offline()], build: { target: 'es2022' } });

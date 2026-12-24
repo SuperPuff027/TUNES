@@ -1,6 +1,6 @@
 # Tunes
 
-Browser-App (PWA) für Chrome auf Android und Safari auf dem iPhone (ab iOS 16.4): erkennt gespielte Gitarrentöne, zeigt sie auf dem Griffbrett und schlägt passende Akkorde und Skalentöne vor. Läuft offline, ohne Account; alle Daten bleiben auf dem Gerät.
+Browser-App (PWA) für Chrome auf Android und Safari auf dem iPhone (ab iOS 16.4): erkennt Gitarrentöne in Audiodateien, zeigt sie auf dem Griffbrett und schlägt passende Akkorde und Skalentöne vor. Läuft offline, ohne Account; alle Daten bleiben auf dem Gerät.
 
 ## Entwickeln
 
@@ -12,7 +12,7 @@ Benötigt Node.js ab Version 22.12.
     npm run build    # Typprüfung und Ausgabe nach dist/
     npm run preview  # gebaute App mit Service Worker
 
-Das Mikrofon funktioniert nur über HTTPS oder `localhost`.
+Offline-Betrieb und Installation funktionieren nur über HTTPS oder `localhost`.
 
 ## Veröffentlichen
 
@@ -26,7 +26,7 @@ Das Mikrofon funktioniert nur über HTTPS oder `localhost`.
 | --- | --- |
 | `src/data/styles.json` | Stile und Skalen; neue Einträge brauchen keine Codeänderung |
 | `src/music/` | Noten, Skalen, Akkorde, Griffberechnung, Einrasten |
-| `src/audio/` | Tonerkennung (McLeod) für Audiodateien und Mikrofon, Wiedergabe |
+| `src/audio/` | Tonerkennung (McLeod) für Audiodateien, Wiedergabe |
 | `src/storage/` | IndexedDB, Export und Import als ZIP |
 | `src/ui/`, `src/main.ts` | Griffbrett, Griffbilder, Ablauf |
 | `scripts/` | Service-Worker-Vorlage, App-Icons |
@@ -36,6 +36,5 @@ Das Mikrofon funktioniert nur über HTTPS oder `localhost`.
 Die Tests nutzen künstliche Gitarrensignale. Mit echter Gitarre zu prüfen:
 
 - 50 einzelne Töne über alle Saiten: mindestens 48 mit richtiger Oktave
-- Stille und Sprechen im Raum: keine dauerhaften Fehlnoten
 - Wiedergabe: Punkte und Ton hörbar synchron, auch über Bluetooth
 - Geladene Audiodateien nach Neustart und im Flugmodus noch da

@@ -1,10 +1,9 @@
 import './style.css';
 import { detectNotes } from './audio/detect';
 import { readAudioFile } from './audio/file';
-import { MicSession } from './audio/mic';
 import { playNotes, playRecording, type Playback } from './audio/player';
 import { playNote, strum } from './audio/synth';
-import type { DetectorConfig, NoteEvent } from './audio/tracker';
+import type { DetectorConfig } from './audio/tracker';
 import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
 import { choosePosition, togglePosition, type BoardView, type Position } from './music/fretboard';
 import { fittingChords, impliedRoot, intervalName, pickVaried, type FittingChord } from './music/harmony';
@@ -39,9 +38,7 @@ const s = {
   noteIndex: -1,
   playing: null as Playback | null,
   playIndex: -1,
-  chordNotes: [] as (Position & { midi: number; id: number })[],
-  /** Akkordtöne werden nur angetippt, ohne Mikrofon. */
-  manual: false,
+  chordNotes: [] as (Position & { midi: number })[],
   seq: [] as (Position & { midi: number })[],
   step: -1,
   chord: null as Chord | null,
@@ -50,8 +47,6 @@ const s = {
   variant: 0,
   message: '',
 };
-let mic: MicSession | null = null;
-let wakeLock: WakeLockSentinel | null = null;
 /** Tonaufnahme der offenen Aufnahme, vorab geladen: Safari erlaubt Ton nur unmittelbar nach dem Tippen. */
 let audio: { id: string; blob: Blob | undefined } | null = null;
 let scale: Scale = scaleFor(set.style, set.root, set.scale);
@@ -126,11 +121,6 @@ function renderControls(): void {
   for (const id of ['onlyStyle', 'lefty', 'lowOnTop'] as const) $<HTMLInputElement>(id).checked = set[id];
 
   $<HTMLButtonElement>('loadAudio').disabled = locked;
-  const chord = $<HTMLButtonElement>('chordMode');
-  const listening = s.mode === 'chord' && !s.manual;
-  chord.classList.toggle('on', listening);
-  chord.textContent = listening ? 'Akkord fertig' : 'Akkord einspielen';
-  chord.disabled = s.busy || (s.mode !== 'idle' && !listening);
   const input = $<HTMLButtonElement>('input');
   input.classList.toggle('on', typing());
   input.textContent = typing() ? 'Fertig' : 'Eingeben';
@@ -140,7 +130,6 @@ function renderControls(): void {
   play.textContent = s.playing ? 'Stopp' : 'Play';
   play.disabled = locked || !s.take?.notes.length && !s.take?.duration;
   $<HTMLButtonElement>('openTakes').disabled = locked;
-  $('level').classList.toggle('on', !!mic);
   $('status').textContent = s.message || statusText();
 }
 
@@ -246,14 +235,14 @@ function chordModePanel(): string {
   if (matches.length) {
     html += `<div class="wrap">${matches.map((m, i) => `<button class="${i ? '' : 'best'}" data-chord="${chordKey(m.chord)}">${chordName(m.chord)}${m.withoutFifth ? '<small>ohne Quinte</small>' : ''}</button>`).join('')}</div>`;
   } else if (s.mode !== 'chord' && !midis.length) {
-    html += '<p>Es wurde kein Ton erkannt.</p>';
+    html += '<p>Du hast keine Töne eingegeben.</p>';
   }
   if (unnamed) {
-    if (s.mode !== 'chord' || s.manual) html += fittingRows(midis);
+    html += fittingRows(midis);
     const inside = chordsContaining(midis, scale, set.onlyStyle);
     if (inside.length) html += `<p>Akkorde, in denen alle deine Töne stecken:</p><div class="wrap">${inside.slice(0, 16).map((c) => `<button data-chord="${chordKey(c)}">${chordName(c)}</button>`).join('')}</div>`;
   }
-  if ((s.mode !== 'chord' || s.manual) && matches.length) {
+  if (matches.length) {
     const next = nextChords(matches[0].chord, scale, set.style === NO_STYLE ? [] : styleById(set.style).chords);
     html += `<p>Passt danach, mit Zahl der gemeinsamen Töne:</p><div class="wrap">${next.map((n) => `<button data-chord="${chordKey(n.chord)}"${n.inScale ? '' : ' title="nicht in der Skala"'}>${chordName(n.chord)}<small>${n.common}${n.inScale ? '' : ' · außerhalb'}</small></button>`).join('')}</div>`;
   }
@@ -308,16 +297,20 @@ const report = (what: string) => (e: unknown): void => { console.error(e); toast
 // ---------- Töne eingeben ----------
 
 /** Eine Eingabe per Antippen läuft. */
-function typing(): boolean { return s.mode === 'seq' || (s.mode === 'chord' && s.manual); }
+function typing(): boolean { return s.mode !== 'idle'; }
 
 function startInput(kind: 'seq' | 'chord'): void {
   if (s.mode !== 'idle' || s.busy) return;
-  if (kind === 'chord') { void startChordMode(true); return; }
   closeTake();
-  s.seq = [];
-  s.step = -1;
-  s.mode = 'seq';
-  s.panel = 'seq';
+  s.mode = kind;
+  if (kind === 'chord') {
+    s.chordNotes = [];
+    s.panel = 'chordMode';
+  } else {
+    s.seq = [];
+    s.step = -1;
+    s.panel = 'seq';
+  }
   render();
 }
 function finishInput(): void {
@@ -338,7 +331,7 @@ $('inputDialog').addEventListener('click', (e) => {
 function tapBoard(p: Position): void {
   if (s.busy) return;
   const midi = midiAt(p);
-  if (!mic) playNote(midi).catch(report('Der Ton lässt sich nicht abspielen.'));
+  playNote(midi).catch(report('Der Ton lässt sich nicht abspielen.'));
 
   if (s.mode === 'seq') {
     s.seq.push({ ...p, midi });
@@ -347,7 +340,7 @@ function tapBoard(p: Position): void {
     return;
   }
   if (s.mode === 'chord') {
-    s.chordNotes = togglePosition(s.chordNotes, { ...p, midi, id: -1 });
+    s.chordNotes = togglePosition(s.chordNotes, { ...p, midi });
     render();
     return;
   }
@@ -437,15 +430,7 @@ $('panel').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.target as HTMLElement).id === 'takeName') (e.target as HTMLElement).blur();
 });
 
-// ---------- Mikrofon ----------
-
-function micError(e: unknown): string {
-  const name = e instanceof DOMException ? e.name : '';
-  if (name === 'NotAllowedError') return 'Das Mikrofon ist nicht freigegeben. ' + (isIOS ? 'Erlaube es in den iPhone-Einstellungen unter Apps, Safari, Mikrofon, und lade die Seite neu.' : 'Erlaube es in Chrome in den Website-Einstellungen.');
-  if (name === 'NotFoundError') return 'Kein Mikrofon gefunden.';
-  if (e instanceof Error && e.message === 'insecure') return 'Das Mikrofon funktioniert nur über HTTPS.';
-  return 'Das Mikrofon lässt sich nicht starten. Vielleicht nutzt es gerade eine andere App.';
-}
+// ---------- Audiodatei ----------
 
 /** Passt Tonumfang und Fenster an Stimmung und Bünde an. */
 function detectorConfig(): DetectorConfig {
@@ -456,75 +441,9 @@ function detectorConfig(): DetectorConfig {
   };
 }
 
-async function openMic(onNote: (e: NoteEvent) => void, onLost: () => void): Promise<MicSession> {
-  const session = await MicSession.open(
-    detectorConfig(),
-    {
-      onNote,
-      onLevel: (rms) => { ($('level').firstElementChild as HTMLElement).style.transform = `scaleX(${Math.min(1, Math.max(0, 1 + Math.log10(rms + 1e-6) / 3))})`; },
-      onLost,
-    },
-  );
-  navigator.wakeLock?.request('screen').then((w) => { if (mic === session) wakeLock = w; else void w.release(); }).catch(() => undefined);
-  return session;
-}
-
-async function closeMic(): Promise<void> {
-  await mic?.stop();
-  mic = null;
-  void wakeLock?.release();
-  wakeLock = null;
-}
-
-async function startChordMode(manual = false): Promise<void> {
-  stopPlayback();
-  s.busy = true;
-  s.chordNotes = []; s.selected = null; s.noteIndex = -1; s.take = null;
-  s.panel = 'chordMode'; s.back = 'none';
-  s.manual = manual;
-  if (manual) { s.mode = 'chord'; s.busy = false; render(); return; }
-  s.message = 'Mikrofon startet';
-  render();
-  try {
-    mic = await openMic((e) => {
-      const i = 'id' in e ? s.chordNotes.findIndex((n) => n.id === e.id) : -1;
-      if (e.type === 'off') return;
-      if (e.type !== 'on' && i >= 0) s.chordNotes.splice(i, 1);
-      if (e.type !== 'cancel' && !s.chordNotes.some((n) => n.midi === e.midi)) {
-        const p = choosePosition(e.midi, tuning(), set.frets, s.chordNotes[s.chordNotes.length - 1] ?? null);
-        if (p) { s.chordNotes.push({ ...p, midi: e.midi, id: e.id }); show(p); }
-      }
-      if (s.mode === 'chord' && !s.busy) render();
-    }, () => { void closeMic().then(render); });
-  } catch (e) {
-    console.error(e);
-    toast(`${micError(e)} Du kannst die Töne auch antippen.`);
-  }
-  s.mode = 'chord';
-  s.busy = false;
-  s.message = '';
-  render();
-}
-
-async function finishChordMode(): Promise<void> {
-  if (s.mode !== 'chord' || s.busy) return;
-  s.busy = true;
-  render();
-  await closeMic();
-  s.mode = 'idle';
-  s.busy = false;
-  render();
-}
-
-$('chordMode').addEventListener('click', () => void (s.mode === 'chord' ? finishChordMode() : startChordMode()));
 document.addEventListener('visibilitychange', () => {
-  // Im Hintergrund hält das Handy das Mikrofon an
-  if (!document.hidden) return;
-  if (!typing()) void finishChordMode();
-  stopPlayback();
+  if (document.hidden) stopPlayback();
 });
-
-// ---------- Audiodatei ----------
 
 $('loadAudio').addEventListener('click', () => $('audioFile').click());
 $('audioFile').addEventListener('change', () => {
