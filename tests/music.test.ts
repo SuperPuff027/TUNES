@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_CHORDS, CHORD_TYPES, chordsContaining, chordTones, chordsWithTone, nextChords, recognizeChord, type Chord, hasPerfectFifth } from '../src/music/chords';
-import { choosePosition, fretDistance, positionsOfMidi, positionsOfPc } from '../src/music/fretboard';
+import { choosePosition, fretDistance, positionsOfMidi, positionsOfPc, togglePosition } from '../src/music/fretboard';
 import { TUNINGS, freqToMidi, localName, mod12, nameToPc } from '../src/music/notes';
 import { SCALES, STYLES, isForeign, makeScale, scaleFor, suggestRoots } from '../src/music/scales';
 import { quantize } from '../src/music/take';
@@ -126,6 +126,28 @@ describe('Griffe', () => {
     expect(all(0, 'maj')).toContain('-1,3,2,0,1,0');
     expect(find(5, 'maj')[0][0].barre).toEqual({ fret: 1, from: 0, to: 5 });
   });
+});
+
+describe('Akkord antippen', () => {
+  const tap = (frets: number[], tuning: number[]) => frets.reduce<{ string: number; fret: number; midi: number }[]>(
+    (list, fret, string) => (fret < 0 ? list : togglePosition(list, { string, fret, midi: tuning[string] + fret })), []);
+  it('G-Saite Bund 4 und leere B-Saite bleiben beide erhalten', () => {
+    const both = tap([-1, -1, -1, 4, 0, -1], STD);
+    expect(both.map((n) => n.midi)).toEqual([59, 59]);
+    expect(togglePosition(both, both[0])).toEqual([both[1]]);
+  });
+  it.each(TUNINGS)('jeder Griff in $name lässt sich vollständig antippen und wird erkannt', ({ midi: tuning }) => {
+    let unison = 0;
+    for (const c of ALL_CHORDS) for (const v of voicings(c, tuning, 22)) {
+      const notes = tap(v.frets, tuning);
+      const midis = notes.map((n) => n.midi);
+      if (new Set(midis).size < midis.length) unison++;
+      if (notes.length !== v.frets.filter((f) => f >= 0).length) throw new Error(`Ton fehlt: ${v.frets}`);
+      const full = c.pcs.every((pc) => midis.some((m) => mod12(m) === pc));
+      if (full && !recognizeChord(midis).some((m) => m.chord.root === c.root && m.chord.type === c.type)) throw new Error(`nicht erkannt: ${v.frets}`);
+    }
+    expect(unison).toBeGreaterThan(100);
+  }, 30000);
 });
 
 describe('Einrasten', () => {

@@ -5,7 +5,7 @@ import { playNotes, playRecording, type Playback } from './audio/player';
 import { Metronome, playNote, strum } from './audio/synth';
 import type { NoteEvent } from './audio/tracker';
 import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
-import { choosePosition, type BoardView, type Position } from './music/fretboard';
+import { choosePosition, togglePosition, type BoardView, type Position } from './music/fretboard';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
 import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
 import { isIOS, isInstalled } from './platform';
@@ -343,9 +343,7 @@ function tapBoard(p: Position): void {
     return;
   }
   if (s.mode === 'chord') {
-    const i = s.chordNotes.findIndex((n) => n.midi === midi);
-    if (i >= 0) s.chordNotes.splice(i, 1);
-    else s.chordNotes.push({ ...p, midi, id: -1 });
+    s.chordNotes = togglePosition(s.chordNotes, { ...p, midi, id: -1 });
     render();
     return;
   }
