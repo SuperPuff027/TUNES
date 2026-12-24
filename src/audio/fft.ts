@@ -20,16 +20,25 @@ export class Autocorrelator {
 
   /** Das Ergebnis gilt bis zum nächsten Aufruf. */
   run(x: Float32Array): Float64Array {
+    return this.fromPower(this.power(x));
+  }
+
+  /** Leistungsspektrum; gilt bis zum nächsten Aufruf. */
+  power(x: Float32Array): Float64Array {
     const { re, im, size } = this;
     re.fill(0);
     im.fill(0);
     re.set(x);
     this.transform();
+    for (let i = 0; i < size; i++) re[i] = (re[i] * re[i] + im[i] * im[i]) / size;
+    return re;
+  }
+
+  fromPower(p: Float64Array): Float64Array {
+    const { re, im } = this;
+    if (p !== re) re.set(p);
+    im.fill(0);
     // Das Leistungsspektrum ist reell und gerade, daher genügt erneut die Vorwärts-FFT.
-    for (let i = 0; i < size; i++) {
-      re[i] = (re[i] * re[i] + im[i] * im[i]) / size;
-      im[i] = 0;
-    }
     this.transform();
     return re;
   }

@@ -26,7 +26,7 @@ Das Mikrofon funktioniert nur über HTTPS oder `localhost`.
 | --- | --- |
 | `src/data/styles.json` | Stile und Skalen; neue Einträge brauchen keine Codeänderung |
 | `src/music/` | Noten, Skalen, Akkorde, Griffberechnung, Einrasten |
-| `src/audio/` | Tonerkennung (McLeod) im AudioWorklet, Aufnahme, Wiedergabe, Metronom |
+| `src/audio/` | Tonerkennung (McLeod) für Audiodateien und Mikrofon, Wiedergabe |
 | `src/storage/` | IndexedDB, Export und Import als ZIP |
 | `src/ui/`, `src/main.ts` | Griffbrett, Griffbilder, Ablauf |
 | `scripts/` | Service-Worker-Vorlage, App-Icons |
@@ -38,4 +38,4 @@ Die Tests nutzen künstliche Gitarrensignale. Mit echter Gitarre zu prüfen:
 - 50 einzelne Töne über alle Saiten: mindestens 48 mit richtiger Oktave
 - Stille und Sprechen im Raum: keine dauerhaften Fehlnoten
 - Wiedergabe: Punkte und Ton hörbar synchron, auch über Bluetooth
-- Aufnahmen nach Neustart und im Flugmodus noch da
+- Geladene Audiodateien nach Neustart und im Flugmodus noch da

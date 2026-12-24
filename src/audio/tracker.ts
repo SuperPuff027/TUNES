@@ -36,6 +36,8 @@ export class NoteTracker {
   private active: { id: number; midi: number; start: number; lastGood: number; lo: number; hi: number } | null = null;
   private nextId = 1;
   private floor = 0;
+  /** Meldet jeden Anschlag, auch wenn daraus keine Note wird. */
+  onOnset: ((t: number) => void) | null = null;
 
   constructor(private readonly cfg: DetectorConfig, private readonly hop: number, private readonly windowDur: number) {}
 
@@ -48,6 +50,7 @@ export class NoteTracker {
 
     if (loud && this.isOnset(f)) {
       this.pending = f.t - this.hop;
+      this.onOnset?.(this.pending);
       this.lastOnset = f.t;
       this.ignoreUntil = f.t + this.windowDur * 0.55;
       this.cand = null;

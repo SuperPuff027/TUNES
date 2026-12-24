@@ -1,9 +1,10 @@
 import './style.css';
-import { audioContext, outputLatency } from './audio/context';
+import { detectNotes } from './audio/detect';
+import { readAudioFile } from './audio/file';
 import { MicSession } from './audio/mic';
 import { playNotes, playRecording, type Playback } from './audio/player';
-import { Metronome, playNote, strum } from './audio/synth';
-import type { NoteEvent } from './audio/tracker';
+import { playNote, strum } from './audio/synth';
+import type { DetectorConfig, NoteEvent } from './audio/tracker';
 import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
 import { choosePosition, togglePosition, type BoardView, type Position } from './music/fretboard';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
@@ -22,11 +23,9 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeA
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-type Mode = 'idle' | 'record' | 'chord' | 'seq';
+type Mode = 'idle' | 'chord' | 'seq';
 type Panel = 'none' | 'take' | 'chordMode' | 'seq' | 'chord';
-interface LiveNote extends Position { id: number; midi: number; start: number; end: number }
 
-const MAX_SECONDS = 600;
 const set: Settings = loadSettings();
 const s = {
   mode: 'idle' as Mode,
@@ -39,7 +38,6 @@ const s = {
   noteIndex: -1,
   playing: null as Playback | null,
   playIndex: -1,
-  live: [] as LiveNote[],
   chordNotes: [] as (Position & { midi: number; id: number })[],
   /** Akkordtöne werden nur angetippt, ohne Mikrofon. */
   manual: false,
@@ -52,9 +50,7 @@ const s = {
   message: '',
 };
 let mic: MicSession | null = null;
-let metronome: Metronome | null = null;
 let wakeLock: WakeLockSentinel | null = null;
-let recordLimit = 0;
 /** Tonaufnahme der offenen Aufnahme, vorab geladen: Safari erlaubt Ton nur unmittelbar nach dem Tippen. */
 let audio: { id: string; blob: Blob | undefined } | null = null;
 let scale: Scale = scaleFor(set.style, set.root, set.scale);
@@ -77,7 +73,6 @@ const seqOpen = (): boolean => s.panel === 'seq' || (s.panel === 'chord' && s.ba
 
 function playedPositions(): Position[] {
   if (seqOpen()) return s.mode === 'seq' || !s.seq[s.step] ? s.seq : [s.seq[s.step]];
-  if (s.mode === 'record') return s.live.slice(-1);
   if (s.mode === 'chord' || s.panel === 'chordMode' || (s.panel === 'chord' && s.back === 'chordMode')) return s.chordNotes;
   if (s.playing) return s.take?.notes[s.playIndex] ? [s.take.notes[s.playIndex]] : [];
   if (s.selected) return [s.selected];
@@ -127,12 +122,9 @@ function renderControls(): void {
   $<HTMLSelectElement>('frets').value = String(set.frets);
   $<HTMLSelectElement>('sensitivity').value = set.sensitivity;
   $<HTMLInputElement>('bpm').value = String(set.bpm);
-  for (const id of ['onlyStyle', 'metro', 'lefty', 'lowOnTop'] as const) $<HTMLInputElement>(id).checked = set[id];
+  for (const id of ['onlyStyle', 'lefty', 'lowOnTop'] as const) $<HTMLInputElement>(id).checked = set[id];
 
-  const rec = $<HTMLButtonElement>('record');
-  rec.classList.toggle('on', s.mode === 'record');
-  rec.querySelector('span')!.textContent = s.mode === 'record' ? 'Stopp' : 'Record';
-  rec.disabled = s.busy || s.mode === 'chord' || s.mode === 'seq';
+  $<HTMLButtonElement>('loadAudio').disabled = locked;
   const chord = $<HTMLButtonElement>('chordMode');
   const listening = s.mode === 'chord' && !s.manual;
   chord.classList.toggle('on', listening);
@@ -161,7 +153,6 @@ function statusText(): string {
     const where = p[0].fret === 0 ? `leere ${stringName(p[0].string)}-Saite` : `${stringName(p[0].string)}-Saite, Bund ${p[0].fret}`;
     return `Gespielt: ${label(pc)}, ${where}${isForeign(scale, pc) ? ' (nicht in der Skala)' : ''}`;
   }
-  if (s.mode === 'record') return 'Aufnahme läuft';
   if (s.take) return s.take.name;
   if (set.style === NO_STYLE) return '';
   return `${label(set.root)} ${scale.def.name}: ${scale.tones.map((t) => localName(t, set.naming)).join(' ')}`;
@@ -169,7 +160,7 @@ function statusText(): string {
 
 function renderStrip(): void {
   const el = $('strip');
-  const notes: { midi: number; dur: number }[] = seqOpen() ? s.seq.map((n) => ({ midi: n.midi, dur: 0 })) : s.mode === 'record' ? s.live.map((n) => ({ midi: n.midi, dur: n.end - n.start })) : s.take?.notes ?? [];
+  const notes: { midi: number; dur: number }[] = seqOpen() ? s.seq.map((n) => ({ midi: n.midi, dur: 0 })) : s.take?.notes ?? [];
   el.hidden = !notes.length && s.mode !== 'seq'; // von Anfang an Platz halten, sonst verrutscht das Griffbrett
   if (el.hidden) { el.innerHTML = ''; return; }
   const current = seqOpen() ? s.step : s.noteIndex;
@@ -178,14 +169,14 @@ function renderStrip(): void {
     const cls = [isForeign(scale, pc) ? 'foreign' : '', i === s.playIndex ? 'now' : ''].join(' ');
     return `<button data-i="${i}" class="${cls}" aria-pressed="${i === current}" style="width:${Math.min(110, 34 + Math.max(0, n.dur) * 40)}px">${label(pc)}</button>`;
   }).join('');
-  const focus = s.mode === 'record' ? notes.length - 1 : s.playing ? s.playIndex : current;
+  const focus = s.playing ? s.playIndex : current;
   const chip = el.children[focus] as HTMLElement | undefined;
   if (chip) el.scrollLeft = chip.offsetLeft - el.offsetLeft - el.clientWidth / 2;
 }
 
 function renderChords(): void {
   const el = $('chordList');
-  const single = seqOpen() ? s.seq[s.step] ?? null : s.mode !== 'chord' && s.panel !== 'chordMode' ? s.selected ?? (s.mode === 'record' ? s.live[s.live.length - 1] : null) : null;
+  const single = seqOpen() ? s.seq[s.step] ?? null : s.mode !== 'chord' && s.panel !== 'chordMode' ? s.selected : null;
   if (!single) {
     el.textContent = seqOpen() ? '' : s.panel === 'chordMode' || s.back === 'chordMode' ? '' : 'Tippe einen Ton an, dann stehen hier passende Akkorde.';
     return;
@@ -276,7 +267,7 @@ function takePanel(t: Take): string {
   const roots = free ? [] : suggestRoots(t.notes, set.scale);
   return `<header><h2>Aufnahme<small>${plural(t.notes.length, 'Ton', 'Töne')}, ${clock(t.duration)}</small></h2>${closeButton}</header>
     <input id="takeName" aria-label="Name der Aufnahme" maxlength="80" value="${esc(t.name)}">
-    ${roots.length ? `<p>Grundtöne, deren Skala (${scale.def.name}) am besten passt:</p><div class="wrap">${roots.map((r) => `<button data-root="${r.root}" class="${r.root === set.root ? 'best' : ''}">${localName(makeScale(r.root, set.scale).tones[0], set.naming)}<small>${Math.round(r.coverage * 100)} %</small></button>`).join('')}</div>` : free && t.notes.length ? '<p>Wähle oben einen Stil, dann schlägt Tunes passende Grundtöne vor.</p>' : '<p>Kein Ton erkannt. Spiele näher am Mikrofon oder stelle die Empfindlichkeit höher.</p>'}`;
+    ${roots.length ? `<p>Grundtöne, deren Skala (${scale.def.name}) am besten passt:</p><div class="wrap">${roots.map((r) => `<button data-root="${r.root}" class="${r.root === set.root ? 'best' : ''}">${localName(makeScale(r.root, set.scale).tones[0], set.naming)}<small>${Math.round(r.coverage * 100)} %</small></button>`).join('')}</div>` : free && t.notes.length ? '<p>Wähle oben einen Stil, dann schlägt Tunes passende Grundtöne vor.</p>' : '<p>Kein einzelner Ton erkannt. Am besten klappt eine Gitarre allein, Ton für Ton gespielt. Leise Töne findet die App eher, wenn du in den Einstellungen die Empfindlichkeit erhöhst und die Datei neu lädst.</p>'}`;
 }
 
 let toastTimer = 0;
@@ -330,12 +321,6 @@ function tapBoard(p: Position): void {
   const midi = midiAt(p);
   if (!mic) playNote(midi).catch(report('Der Ton lässt sich nicht abspielen.'));
 
-  if (s.mode === 'record') {
-    const last = s.live[s.live.length - 1];
-    if (last && last.midi === midi) Object.assign(last, p);
-    render();
-    return;
-  }
   if (s.mode === 'seq') {
     s.seq.push({ ...p, midi });
     s.step = s.seq.length - 1;
@@ -443,13 +428,18 @@ function micError(e: unknown): string {
   return 'Das Mikrofon lässt sich nicht starten. Vielleicht nutzt es gerade eine andere App.';
 }
 
-async function openMic(onNote: (e: NoteEvent) => void, onLost: () => void): Promise<MicSession> {
+/** Passt Tonumfang und Fenster an Stimmung und Bünde an. */
+function detectorConfig(): DetectorConfig {
   const t = tuning();
+  return {
+    window: t[0] < 40 ? 4096 : 2048, minMidi: t[0], maxMidi: t[5] + set.frets,
+    gate: { low: 0.012, mid: 0.005, high: 0.002 }[set.sensitivity],
+  };
+}
+
+async function openMic(onNote: (e: NoteEvent) => void, onLost: () => void): Promise<MicSession> {
   const session = await MicSession.open(
-    {
-      window: t[0] < 40 ? 4096 : 2048, minMidi: t[0], maxMidi: t[5] + set.frets,
-      gate: { low: 0.012, mid: 0.005, high: 0.002 }[set.sensitivity],
-    },
+    detectorConfig(),
     {
       onNote,
       onLevel: (rms) => { ($('level').firstElementChild as HTMLElement).style.transform = `scaleX(${Math.min(1, Math.max(0, 1 + Math.log10(rms + 1e-6) / 3))})`; },
@@ -460,111 +450,11 @@ async function openMic(onNote: (e: NoteEvent) => void, onLost: () => void): Prom
   return session;
 }
 
-async function closeMic(): Promise<Awaited<ReturnType<MicSession['stop']>> | null> {
-  const session = mic;
-  const capture = session ? await session.stop() : null;
+async function closeMic(): Promise<void> {
+  await mic?.stop();
   mic = null;
   void wakeLock?.release();
   wakeLock = null;
-  return capture;
-}
-
-function onRecordNote(e: NoteEvent): void {
-  if (e.type === 'on') {
-    const p = choosePosition(e.midi, tuning(), set.frets, s.live[s.live.length - 1] ?? null);
-    if (!p) return;
-    s.live.push({ ...p, id: e.id, midi: e.midi, start: e.start, end: e.start });
-    show(p);
-  } else {
-    const i = s.live.findIndex((n) => n.id === e.id);
-    if (i < 0) return;
-    const n = s.live[i];
-    if (e.type === 'off') n.end = e.end;
-    else {
-      const p = e.type === 'change' ? choosePosition(e.midi, tuning(), set.frets, s.live[i - 1] ?? null) : null;
-      if (e.type === 'change' && p) { Object.assign(n, p, { midi: e.midi }); show(p); } else s.live.splice(i, 1);
-    }
-  }
-  if (s.mode === 'record' && !s.busy) render();
-}
-
-async function startRecording(): Promise<void> {
-  stopPlayback();
-  s.busy = true;
-  s.message = 'Mikrofon startet';
-  s.selected = null; s.noteIndex = -1; s.live = []; s.panel = 'none'; s.back = 'none';
-  render();
-  try {
-    mic = await openMic(onRecordNote, () => void finishRecording());
-    s.mode = 'record';
-    s.take = null;
-    const ctx = mic.ctx;
-    if (set.metro) {
-      const start = ctx.currentTime + 0.25;
-      const beats = 4;
-      s.message = 'Vorzähler';
-      metronome = new Metronome(ctx, start, set.bpm, (n) => {
-        s.message = n < beats ? `Vorzähler ${n + 1}` : '';
-        if (n <= beats) render();
-      });
-      mic.record(start + (beats * 60) / set.bpm);
-    } else {
-      s.message = '';
-      mic.record(ctx.currentTime);
-    }
-    recordLimit = window.setTimeout(() => { toast('Nach zehn Minuten endet die Aufnahme automatisch.'); void finishRecording(); }, MAX_SECONDS * 1000);
-  } catch (e) {
-    console.error(e);
-    s.message = '';
-    s.mode = 'idle';
-    toast(micError(e));
-  }
-  s.busy = false;
-  render();
-  if (document.hidden && mic) void finishRecording();
-}
-
-async function finishRecording(): Promise<void> {
-  if (s.mode !== 'record' || s.busy) return;
-  s.busy = true;
-  clearTimeout(recordLimit);
-  const withMetro = !!metronome;
-  metronome?.stop();
-  metronome = null;
-  s.message = 'Wird gespeichert';
-  render();
-  const latency = outputLatency(await audioContext().catch(() => mic!.ctx));
-  const cap = await closeMic();
-  s.mode = 'idle';
-  s.busy = false;
-  s.message = '';
-  if (!cap || cap.startedAt < 0 || !cap.wav) {
-    toast('Aufnahme abgebrochen.');
-    render();
-    return;
-  }
-  const notes: TakeNote[] = s.live
-    .filter((n) => n.start >= cap.startedAt - 0.03)
-    .map((n) => ({ midi: n.midi, string: n.string, fret: n.fret, start: Math.max(0, n.start - cap.startedAt), dur: Math.max(0.05, n.end - n.start) }));
-  const now = new Date();
-  const take: Take = {
-    id: crypto.randomUUID(), createdAt: now.getTime(), duration: cap.duration, notes,
-    name: `Idee ${now.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`,
-    tuning: set.tuning, frets: set.frets, style: set.style, scale: set.scale, root: set.root, bpm: set.bpm, snap: set.snap,
-    gridOffset: withMetro ? latency : notes[0]?.start ?? 0,
-  };
-  s.take = take;
-  audio = { id: take.id, blob: cap.wav };
-  s.live = [];
-  s.panel = 'take';
-  if (notes[0]) show(notes[0]);
-  render();
-  try {
-    await saveTake(take, cap.wav);
-    navigator.storage?.persist?.().catch(() => undefined);
-  } catch (e) {
-    report('Die Aufnahme konnte nicht gespeichert werden. Vielleicht ist der Speicher voll.')(e);
-  }
 }
 
 async function startChordMode(manual = false): Promise<void> {
@@ -607,15 +497,61 @@ async function finishChordMode(): Promise<void> {
   render();
 }
 
-$('record').addEventListener('click', () => void (s.mode === 'record' ? finishRecording() : startRecording()));
 $('chordMode').addEventListener('click', () => void (s.mode === 'chord' ? finishChordMode() : startChordMode()));
 document.addEventListener('visibilitychange', () => {
-  // Android hält das Mikrofon im Hintergrund an; das Gespielte vorher sichern
+  // Im Hintergrund hält das Handy das Mikrofon an
   if (!document.hidden) return;
-  void finishRecording();
   if (!typing()) void finishChordMode();
   stopPlayback();
 });
+
+// ---------- Audiodatei ----------
+
+$('loadAudio').addEventListener('click', () => $('audioFile').click());
+$('audioFile').addEventListener('change', () => {
+  const input = $<HTMLInputElement>('audioFile');
+  const file = input.files?.[0];
+  input.value = ''; // dieselbe Datei soll sich erneut wählen lassen
+  if (file && s.mode === 'idle' && !s.busy) void importAudio(file);
+});
+
+async function importAudio(file: File): Promise<void> {
+  closeTake();
+  s.busy = true;
+  s.message = 'Datei wird gelesen';
+  render();
+  try {
+    const sound = await readAudioFile(file);
+    const found = await detectNotes(sound.samples, sound.rate, detectorConfig(), (share) => {
+      s.message = `Töne werden erkannt: ${Math.round(share * 100)} %`;
+      $('status').textContent = s.message;
+    });
+    const notes: TakeNote[] = [];
+    for (const n of found) {
+      const p = choosePosition(n.midi, tuning(), set.frets, notes[notes.length - 1] ?? null);
+      if (p) notes.push({ ...p, ...n });
+    }
+    const take: Take = {
+      id: crypto.randomUUID(), createdAt: Date.now(), duration: sound.duration, notes,
+      name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Audiodatei',
+      tuning: set.tuning, frets: set.frets, style: set.style, scale: set.scale, root: set.root, bpm: set.bpm, snap: set.snap,
+      gridOffset: notes[0]?.start ?? 0,
+    };
+    s.take = take;
+    audio = { id: take.id, blob: sound.wav };
+    s.panel = 'take';
+    if (notes[0]) show(notes[0]);
+    saveTake(take, sound.wav)
+      .then(() => navigator.storage?.persist?.())
+      .catch(report('Die Datei konnte nicht gespeichert werden. Vielleicht ist der Speicher voll.'));
+  } catch (e) {
+    console.error(e);
+    toast(e instanceof Error ? e.message : 'Diese Datei lässt sich nicht lesen.');
+  }
+  s.busy = false;
+  s.message = '';
+  render();
+}
 
 // ---------- Wiedergabe ----------
 
@@ -725,7 +661,7 @@ async function showTakes(): Promise<void> {
   const list = await listTakes();
   $('takesList').innerHTML = list.length
     ? list.map((t) => `<div class="take"><button class="open" data-open="${t.id}">${esc(t.name)}<small>${plural(t.notes.length, 'Ton', 'Töne')}, ${clock(t.duration)}, ${esc(tuningById(t.tuning).name)}, ${new Date(t.createdAt).toLocaleDateString('de-DE')}</small></button><button data-delete="${t.id}">Löschen</button></div>`).join('')
-    : '<p>Noch keine Aufnahmen. Drücke Record und spiele eine Idee ein.</p>';
+    : '<p>Noch keine Aufnahmen. Lade eine Audiodatei, dann erscheint sie hier.</p>';
   $<HTMLButtonElement>('export').disabled = !list.length;
 }
 
@@ -821,7 +757,7 @@ onChange('chordType', (v) => { set.chordType = v; storeSettings(set); render(); 
 onChange('naming', (v) => { set.naming = v as Settings['naming']; storeSettings(set); render(); });
 onChange('sensitivity', (v) => { set.sensitivity = v as Settings['sensitivity']; storeSettings(set); });
 onChange('rate', (v) => { set.rate = Number(v); storeSettings(set); stopPlayback(); });
-for (const id of ['onlyStyle', 'lefty', 'lowOnTop', 'metro'] as const) onChange(id, (_, el) => { set[id] = el.checked; storeSettings(set); render(); });
+for (const id of ['onlyStyle', 'lefty', 'lowOnTop'] as const) onChange(id, (_, el) => { set[id] = el.checked; storeSettings(set); render(); });
 
 function changeInstrument(patch: Partial<Settings>): void {
   if (s.take) toast('Die Aufnahme wurde geschlossen, weil sie zu einer anderen Einstellung gehört. Du findest sie unter Aufnahmen.');

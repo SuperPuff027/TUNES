@@ -3,7 +3,7 @@
   --bg: #15171c; --surface: #1e2128; --raised: #2a2e37; --line: #434955;
   --ink: #eceae4; --quiet: #a7adb8;
   --neck: #241d1b; --fret: #8b8f97; --string: #c3c0b6; --inlay: #40352f;
-  --scale: #626a78; --played: #ffbe3b; --foreign: #ff7d6b; --root: #46d3b5; --chord: #ece4d2; --rec: #f0483e;
+  --scale: #626a78; --played: #ffbe3b; --foreign: #ff7d6b; --root: #46d3b5; --chord: #ece4d2;
   --on-light: #17181c;
   font: 15px/1.35 system-ui, Roboto, sans-serif;
 }
@@ -104,10 +104,7 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 #strip button[aria-pressed="true"], #strip button.now { background: var(--played); color: var(--on-light); font-weight: 600; }
 #strip button.foreign[aria-pressed="true"], #strip button.foreign.now { background: var(--foreign); color: var(--on-light); }
 
-#record { display: flex; align-items: center; gap: 8px; font-weight: 600; border-color: var(--rec); }
-#record i { width: 12px; height: 12px; border-radius: 50%; background: var(--rec); }
-#record.on { background: var(--rec); color: #fff; }
-#record.on i { background: #fff; border-radius: 2px; }
+#loadAudio { font-weight: 600; border-color: var(--played); }
 #chordMode.on, #input.on { background: var(--played); border-color: var(--played); color: var(--on-light); font-weight: 600; }
 #play.on { background: var(--raised); }
 #level { width: 44px; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; flex: none; display: none; }

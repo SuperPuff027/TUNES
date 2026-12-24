@@ -23,7 +23,7 @@
       <label class="pick"><span>Stimmung</span><select id="tuning"></select></label>
       <span class="grow"></span>
       <button class="icon" id="openTakes" aria-label="Aufnahmen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
-      <button class="icon" id="openTempo" aria-label="Tempo und Metronom"><svg viewBox="0 0 24 24"><path d="M9 4h6l4 16H5zM12 15l5-9M6.5 15h11"/></svg></button>
+      <button class="icon" id="openTempo" aria-label="Tempo und Einrasten"><svg viewBox="0 0 24 24"><path d="M9 4h6l4 16H5zM12 15l5-9M6.5 15h11"/></svg></button>
       <button class="icon" id="openSettings" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
     </header>
 
@@ -38,7 +38,8 @@
     <div id="strip" aria-label="Töne der Aufnahme" hidden></div>
 
     <div class="row actions">
-      <button id="record" class="main"><i></i><span>Record</span></button>
+      <button id="loadAudio" class="main">Audiodatei</button>
+      <input type="file" id="audioFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" hidden>
       <button id="chordMode">Akkord einspielen</button>
       <button id="input">Eingeben</button>
       <button id="play">Play</button>
@@ -79,10 +80,8 @@
     <header><h2 id="tempoTitle">Tempo</h2><button class="icon" data-close aria-label="Schließen">×</button></header>
     <div class="fields">
       <label>BPM<input type="number" id="bpm" min="30" max="300" inputmode="numeric"></label>
-      <label class="switch"><input type="checkbox" id="metro" role="switch"><span>Metronom beim Aufnehmen</span></label>
-      <p>Vor der Aufnahme zählen vier Schläge ein. Nimm Kopfhörer, sonst hört das Mikrofon die Klicks mit.</p>
       <label>Töne einrasten<select id="snap"></select></label>
-      <p>Eingerastete Aufnahmen spielt Play mit künstlichem Gitarrenklang ab. Mit „Aus“ hörst du wieder die Tonaufnahme im ursprünglichen Timing.</p>
+      <p>Eingerastete Aufnahmen spielt Play mit künstlichem Gitarrenklang ab. Mit „Aus“ hörst du wieder die Audiodatei im ursprünglichen Timing.</p>
     </div>
   </dialog>
 
@@ -91,18 +90,18 @@
     <div class="fields">
       <label>Notennamen<select id="naming"><option value="int">International (B, B♭)</option><option value="de">Deutsch (H, B)</option></select></label>
       <label>Bünde<select id="frets"><option>21</option><option>22</option><option>24</option></select></label>
-      <label>Mikrofon-Empfindlichkeit<select id="sensitivity"><option value="low">Niedrig</option><option value="mid">Mittel</option><option value="high">Hoch</option></select></label>
+      <label>Empfindlichkeit der Tonerkennung<select id="sensitivity"><option value="low">Niedrig</option><option value="mid">Mittel</option><option value="high">Hoch</option></select></label>
       <label class="switch"><input type="checkbox" id="lefty" role="switch"><span>Linkshänder (gespiegelt)</span></label>
       <label class="switch"><input type="checkbox" id="lowOnTop" role="switch"><span>Tiefe Saite oben</span></label>
       <button id="install" hidden>Zum Startbildschirm hinzufügen</button>
-      <p id="iosInstall" hidden>Installieren: Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Nimm erst danach auf. Safari löscht Aufnahmen sonst, wenn du die Seite länger nicht öffnest, und die installierte App hat ihren eigenen Speicher.</p>
+      <p id="iosInstall" hidden>Installieren: Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Lade erst danach Audiodateien. Safari löscht Aufnahmen sonst, wenn du die Seite länger nicht öffnest, und die installierte App hat ihren eigenen Speicher.</p>
       <h3>Farben</h3>
       <div class="legend all" id="legend2"></div>
       <h3>Gut zu wissen</h3>
       <ul>
         <li>Dieselbe Tonhöhe liegt auf mehreren Saiten. Tunes nimmt die Stelle, die dem vorherigen Ton am nächsten ist. Tippe eine andere Stelle an, um sie zu korrigieren.</li>
-        <li>Akkorde bitte Ton für Ton einspielen. Gleichzeitig angeschlagene Töne werden nicht erkannt.</li>
-        <li>Am besten klappt ein cleaner Sound mit dem Handy nahe am Verstärker. Verzerrung und nachklingende Saiten stören.</li>
+        <li>Audiodateien: Am besten klappt eine einzelne Gitarre, Ton für Ton gespielt. Akkorde und ganze Songs mit mehreren Instrumenten erkennt Tunes nicht zuverlässig.</li>
+        <li>Am besten klappt ein cleaner Sound ohne Hall. Verzerrung und nachklingende Saiten stören.</li>
         <li>Skalentöne sind eine Orientierung. Rhythmus, Betonung und Sound machen den Stil genauso aus.</li>
         <li>„Orientalisch“ ist eine Annäherung. Maqam und Makam nutzen auch Stufen zwischen den Halbtönen.</li>
       </ul>
