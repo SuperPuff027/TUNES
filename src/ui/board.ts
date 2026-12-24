@@ -1,6 +1,6 @@
 import { fretDistance, viewRange, type BoardView, type Position } from '../music/fretboard';
 import { mod12 } from '../music/notes';
-import type { Scale } from '../music/scales';
+import { isForeign, type Scale } from '../music/scales';
 import type { Voicing } from '../music/voicings';
 
 export interface BoardModel {
@@ -182,7 +182,7 @@ export class Board {
         const x = l.mid(fret);
         const y = l.y(string);
         if (kind === 'mute') { s += `<text x="${x}" y="${y}">×</text>`; continue; }
-        const foreign = !inScale && ['played', 'same', 'octave'].includes(kind);
+        const foreign = isForeign(m.scale, pc) && ['played', 'same', 'octave'].includes(kind);
         const size = kind === 'scale' ? r * 0.82 : r;
         s += `<g class="dot ${kind}${foreign ? ' foreign' : ''}">${mark(x, y, size, foreign)}<text x="${x}" y="${y}">${m.label(pc)}</text></g>`;
       }

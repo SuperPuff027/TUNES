@@ -8,7 +8,7 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = {
-  style: 'metal', root: 4, scale: 'phrygian', tuning: 'standard', frets: 22,
+  style: 'none', root: 4, scale: 'phrygian', tuning: 'standard', frets: 22,
   naming: 'int', lefty: false, lowOnTop: false, sensitivity: 'mid',
   onlyStyle: true, chordType: 'all', bpm: 100, snap: 'off', metro: false, rate: 1,
 };

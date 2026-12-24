@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALL_CHORDS, chordTones, chordsWithTone, nextChords, recognizeChord, type Chord, hasPerfectFifth } from '../src/music/chords';
 import { choosePosition, fretDistance, positionsOfMidi, positionsOfPc } from '../src/music/fretboard';
 import { TUNINGS, freqToMidi, localName, mod12, nameToPc } from '../src/music/notes';
-import { SCALES, STYLES, makeScale, suggestRoots } from '../src/music/scales';
+import { SCALES, STYLES, isForeign, makeScale, scaleFor, suggestRoots } from '../src/music/scales';
 import { quantize } from '../src/music/take';
 import { voicings, voicingsByPosition } from '../src/music/voicings';
 
@@ -69,6 +69,14 @@ describe('Akkorde', () => {
     const common = next.filter((n) => n.inScale).map((n) => n.common);
     expect(common).toEqual([...common].sort((a, b) => b - a));
     expect(names(next.map((n) => n.chord))).not.toContain('Em');
+  });
+  it('ohne Stil: alle Akkorde mit dem Ton, nichts gilt als skalenfremd', () => {
+    const free = scaleFor('none', E, 'phrygian');
+    const list = chordsWithTone(G, free, true);
+    expect(list).toHaveLength(ALL_CHORDS.filter((c) => c.pcs.includes(G)).length);
+    expect(names(list, free)).toEqual(expect.arrayContaining(['G', 'Gdim', 'E♭', 'Cm']));
+    expect(free.names.every((n, pc) => nameToPc(n) === pc && !isForeign(free, pc))).toBe(true);
+    expect(nextChords(list[0], free).every((n) => n.inScale)).toBe(true);
   });
   it('Akkordtöne richtig geschrieben', () => {
     expect(chordTones(recognizeChord([40, 44, 47])[0].chord, phr)).toEqual(['E', 'G♯', 'B']);

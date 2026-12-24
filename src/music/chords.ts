@@ -33,7 +33,8 @@ export const makeChord = (root: number, t: ChordType): Chord => ({
 export const ALL_CHORDS: Chord[] = CHORD_TYPES.flatMap((t) => Array.from({ length: 12 }, (_, r) => makeChord(r, t)));
 
 export const chordKey = (c: Chord): string => `${c.root}:${c.type.id}`;
-export const inScale = (c: Chord, scale: Scale): boolean => c.pcs.every((pc) => scale.pcs.has(pc));
+/** Ohne Stil (leere Skala) passt jeder Akkord. */
+export const inScale = (c: Chord, scale: Scale): boolean => !scale.pcs.size || c.pcs.every((pc) => scale.pcs.has(pc));
 
 /** Akkord- und Tonnamen; der Grundton heißt wie in der Skala. */
 export function chordTones(c: Chord, scale: Scale): string[] {

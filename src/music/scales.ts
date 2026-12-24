@@ -18,6 +18,16 @@ export function makeScale(root: number, scaleId: string): Scale {
   return { root, def, tones, names: pcNames(tones), pcs: new Set(def.intervals.map((i) => mod12(root + i.semitones))) };
 }
 
+/** Auswahl „Kein Stil“: keine Skala, alle Akkorde passen. */
+export const NO_STYLE = 'none';
+const FREE: Scale = {
+  root: -1, def: { id: NO_STYLE, name: 'Kein Stil', intervals: [] }, pcs: new Set(), tones: [],
+  names: ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'],
+};
+export const scaleFor = (style: string, root: number, scaleId: string): Scale => (style === NO_STYLE ? FREE : makeScale(root, scaleId));
+/** Ohne Stil gibt es keine skalenfremden Töne. */
+export const isForeign = (scale: Scale, pc: number): boolean => scale.pcs.size > 0 && !scale.pcs.has(pc);
+
 export interface RootSuggestion { root: number; coverage: number }
 
 /**

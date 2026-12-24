@@ -1,4 +1,4 @@
-import { SCALES, STYLES } from '../music/scales';
+import { NO_STYLE, SCALES, STYLES } from '../music/scales';
 import { SNAPS, type Take, type TakeNote } from '../music/take';
 import { TUNINGS } from '../music/notes';
 import { readZip, writeZip, type ZipEntry } from './zip';
@@ -45,7 +45,7 @@ function checkTake(raw: unknown): Take {
     duration: num(r.duration, 0, 86400),
     tuning,
     frets,
-    style: oneOf(r.style, STYLES.map((s) => s.id)),
+    style: oneOf(r.style, [NO_STYLE, ...STYLES.map((s) => s.id)]),
     scale: oneOf(r.scale, Object.keys(SCALES)),
     root: int(r.root, 0, 11),
     bpm: num(r.bpm, 30, 300),

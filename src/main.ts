@@ -7,7 +7,7 @@ import type { NoteEvent } from './audio/tracker';
 import { CHORD_TYPES, chordKey, chordTones, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
 import { choosePosition, type BoardView, type Position } from './music/fretboard';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
-import { SCALES, STYLES, makeScale, styleById, suggestRoots, type Scale } from './music/scales';
+import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
 import { SNAPS, quantize, type Snap, type Take, type TakeNote } from './music/take';
 import { voicingsByPosition, type Voicing } from './music/voicings';
 import { buildBackup, parseBackup } from './storage/backup';
@@ -50,7 +50,7 @@ let mic: MicSession | null = null;
 let metronome: Metronome | null = null;
 let wakeLock: WakeLockSentinel | null = null;
 let recordLimit = 0;
-let scale: Scale = makeScale(set.root, set.scale);
+let scale: Scale = scaleFor(set.style, set.root, set.scale);
 
 const tuning = (): number[] => tuningById(set.tuning).midi;
 const label = (pc: number): string => localName(scale.names[pc], set.naming);
@@ -79,7 +79,7 @@ function show(p: Position): void {
 }
 
 function render(): void {
-  scale = makeScale(set.root, set.scale);
+  scale = scaleFor(set.style, set.root, set.scale);
   const played = playedPositions();
   board.render({
     tuning: tuning(), frets: set.frets, scale, label, mirror: set.lefty, lowOnTop: set.lowOnTop, view: s.view,
@@ -102,7 +102,8 @@ function options(el: HTMLSelectElement, list: { value: string; text: string }[],
 function renderControls(): void {
   const style = styleById(set.style);
   const locked = s.mode !== 'idle' || s.busy;
-  options($('style'), STYLES.map((x) => ({ value: x.id, text: x.name })), set.style);
+  options($('style'), [{ value: NO_STYLE, text: 'Kein Stil' }, ...STYLES.map((x) => ({ value: x.id, text: x.name }))], set.style);
+  for (const id of ['root', 'scale', 'onlyStyle']) $(id).closest('label')!.hidden = set.style === NO_STYLE;
   options($('root'), Array.from({ length: 12 }, (_, r) => ({ value: String(r), text: localName(makeScale(r, set.scale).tones[0], set.naming) })), String(set.root));
   options($('scale'), [style.default, ...style.more].map((id) => ({ value: id, text: SCALES[id].name })), set.scale);
   options($('tuning'), TUNINGS.map((t) => ({ value: t.id, text: t.name })), set.tuning);
@@ -140,10 +141,11 @@ function statusText(): string {
   if (p.length === 1) {
     const pc = mod12(midiAt(p[0]));
     const where = p[0].fret === 0 ? `leere ${stringName(p[0].string)}-Saite` : `${stringName(p[0].string)}-Saite, Bund ${p[0].fret}`;
-    return `Gespielt: ${label(pc)}, ${where}${scale.pcs.has(pc) ? '' : ' (nicht in der Skala)'}`;
+    return `Gespielt: ${label(pc)}, ${where}${isForeign(scale, pc) ? ' (nicht in der Skala)' : ''}`;
   }
   if (s.mode === 'record') return 'Aufnahme läuft';
   if (s.take) return s.take.name;
+  if (set.style === NO_STYLE) return '';
   return `${label(set.root)} ${scale.def.name}: ${scale.tones.map((t) => localName(t, set.naming)).join(' ')}`;
 }
 
@@ -154,7 +156,7 @@ function renderStrip(): void {
   if (el.hidden) { el.innerHTML = ''; return; }
   el.innerHTML = notes.map((n, i) => {
     const pc = mod12(n.midi);
-    const cls = [scale.pcs.has(pc) ? '' : 'foreign', i === s.playIndex ? 'now' : ''].join(' ');
+    const cls = [isForeign(scale, pc) ? 'foreign' : '', i === s.playIndex ? 'now' : ''].join(' ');
     return `<button data-i="${i}" class="${cls}" aria-pressed="${i === s.noteIndex}" style="width:${Math.min(110, 34 + Math.max(0, n.dur) * 40)}px">${label(pc)}</button>`;
   }).join('');
   const focus = s.mode === 'record' ? notes.length - 1 : s.playing ? s.playIndex : s.noteIndex;
@@ -173,7 +175,7 @@ function renderChords(): void {
   const active = s.panel === 'chord' && s.chord ? chordKey(s.chord) : '';
   el.innerHTML = list.length
     ? list.map((c) => `<button data-chord="${chordKey(c)}" aria-pressed="${chordKey(c) === active}">${chordName(c)}</button>`).join('')
-    : set.onlyStyle && !scale.pcs.has(mod12(midiAt(single))) ? 'Dieser Ton liegt nicht in der Skala. Schalte „Nur im Stil“ aus, um Akkorde zu sehen.'
+    : set.onlyStyle && isForeign(scale, mod12(midiAt(single))) ? 'Dieser Ton liegt nicht in der Skala. Schalte „Nur im Stil“ aus, um Akkorde zu sehen.'
     : set.onlyStyle ? 'Kein Akkord dieser Art liegt ganz in der Skala. Schalte „Nur im Stil“ aus.' : 'Kein passender Akkord.';
 }
 
@@ -227,10 +229,11 @@ function takePanel(t: Take): string {
       <p>Falsch erkannt? Tippe die richtige Stelle auf dem Griffbrett an.</p>
       <div class="wrap"><button data-shift="-1">− ½ Ton</button><button data-shift="1">+ ½ Ton</button><button data-shift="-12">− Oktave</button><button data-shift="12">+ Oktave</button><button data-do="removeNote">Ton löschen</button></div>`;
   }
-  const roots = suggestRoots(t.notes, set.scale);
+  const free = set.style === NO_STYLE;
+  const roots = free ? [] : suggestRoots(t.notes, set.scale);
   return `<header><h2>Aufnahme<small>${plural(t.notes.length, 'Ton', 'Töne')}, ${clock(t.duration)}</small></h2>${closeButton}</header>
     <input id="takeName" aria-label="Name der Aufnahme" maxlength="80" value="${esc(t.name)}">
-    ${roots.length ? `<p>Grundtöne, deren Skala (${scale.def.name}) am besten passt:</p><div class="wrap">${roots.map((r) => `<button data-root="${r.root}" class="${r.root === set.root ? 'best' : ''}">${localName(makeScale(r.root, set.scale).tones[0], set.naming)}<small>${Math.round(r.coverage * 100)} %</small></button>`).join('')}</div>` : '<p>Kein Ton erkannt. Spiele näher am Mikrofon oder stelle die Empfindlichkeit höher.</p>'}`;
+    ${roots.length ? `<p>Grundtöne, deren Skala (${scale.def.name}) am besten passt:</p><div class="wrap">${roots.map((r) => `<button data-root="${r.root}" class="${r.root === set.root ? 'best' : ''}">${localName(makeScale(r.root, set.scale).tones[0], set.naming)}<small>${Math.round(r.coverage * 100)} %</small></button>`).join('')}</div>` : free && t.notes.length ? '<p>Wähle oben einen Stil, dann schlägt Tunes passende Grundtöne vor.</p>' : '<p>Kein Ton erkannt. Spiele näher am Mikrofon oder stelle die Empfindlichkeit höher.</p>'}`;
 }
 
 let toastTimer = 0;
@@ -689,7 +692,7 @@ function storeStyle(): void {
 const onChange = (id: string, run: (value: string, el: HTMLInputElement) => void): void =>
   $(id).addEventListener('change', (e) => { const el = e.target as HTMLInputElement; run(el.value, el); });
 
-onChange('style', (v) => { set.style = v; set.scale = styleById(v).default; storeStyle(); });
+onChange('style', (v) => { set.style = v; if (v !== NO_STYLE) set.scale = styleById(v).default; storeStyle(); });
 onChange('root', (v) => { set.root = Number(v); storeStyle(); });
 onChange('scale', (v) => { set.scale = v; storeStyle(); });
 onChange('chordType', (v) => { set.chordType = v; storeSettings(set); render(); });
