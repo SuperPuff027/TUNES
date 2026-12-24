@@ -6,7 +6,9 @@ import { playNote, strum } from './audio/synth';
 import type { DetectorConfig } from './audio/tracker';
 import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
 import { choosePosition, togglePosition, type BoardView, type Position } from './music/fretboard';
-import { fittingChords, impliedRoot, intervalName, pickVaried, type FittingChord } from './music/harmony';
+import { simpleGrips, withSimpleGrips, type Grip } from './music/grips';
+import { fittingChords, impliedRoot, pickVaried } from './music/harmony';
+import { effect, mood } from './music/moods';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
 import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
 import { isIOS, isInstalled } from './platform';
@@ -43,6 +45,8 @@ const s = {
   step: -1,
   chord: null as Chord | null,
   groups: [] as Voicing[][],
+  /** Offene und Barré-Griffe des gezeigten Akkords. */
+  grips: [] as Grip[],
   group: 0,
   variant: 0,
   message: '',
@@ -54,6 +58,9 @@ let scale: Scale = scaleFor(set.style, set.root, set.scale);
 const tuning = (): number[] => tuningById(set.tuning).midi;
 const label = (pc: number): string => localName(scale.names[pc], set.naming);
 const chordName = (c: Chord): string => label(c.root) + c.type.suffix;
+/** Auswahlfeld mit Akkordname und Stimmung, bei Folgeakkorden auch mit der Wirkung des Wechsels. */
+const chordButton = (c: Chord, attrs = '', change = ''): string =>
+  `<button class="chordBtn" data-chord="${chordKey(c)}" ${attrs}><b>${chordName(c)}</b><small>${mood(c)}</small>${change ? `<small class="change">${change}</small>` : ''}</button>`;
 const midiAt = (p: Position): number => tuning()[p.string] + p.fret;
 const stringName = (i: number): string => {
   const n = label(mod12(tuning()[i]));
@@ -174,7 +181,7 @@ function renderChords(): void {
   const list = chordsWithTone(mod12(midiAt(single)), scale, set.onlyStyle, set.chordType);
   const active = s.panel === 'chord' && s.chord ? chordKey(s.chord) : '';
   el.innerHTML = list.length
-    ? list.map((c) => `<button data-chord="${chordKey(c)}" aria-pressed="${chordKey(c) === active}">${chordName(c)}</button>`).join('')
+    ? list.map((c) => chordButton(c, `aria-pressed="${chordKey(c) === active}"`)).join('')
     : set.onlyStyle && isForeign(scale, mod12(midiAt(single))) ? 'Dieser Ton liegt nicht in der Skala. Schalte „Nur im Stil“ aus, um Akkorde zu sehen.'
     : set.onlyStyle ? 'Kein Akkord dieser Art liegt ganz in der Skala. Schalte „Nur im Stil“ aus.' : 'Kein passender Akkord.';
 }
@@ -201,28 +208,21 @@ function chordPanel(c: Chord): string {
   const v = group?.[s.variant];
   const tones = chordTones(c, scale).map((t) => localName(t, set.naming)).join(' ');
   return `<header>${s.back !== 'none' ? '<button class="icon" data-do="back" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' : ''}
-    <h2>${chordName(c)}<small>${tones}</small></h2>
+    <h2>${chordName(c)}<small>${mood(c)} · ${tones}</small></h2>
     <button class="icon" data-do="listen" aria-label="Akkord anhören"><svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9zM17.5 9a4 4 0 010 6"/></svg></button>${closeButton}</header>
+    ${s.grips.length ? `<div class="grips">${s.grips.map((g, i) => `<button data-grip="${i}" aria-pressed="${g === v}">${g.name}</button>`).join('')}</div>` : ''}
     ${v ? shapeSvg(v, tuning(), c.root, label, set.lefty, set.lowOnTop) : '<p>Kein spielbarer Griff.</p>'}
     <nav><button data-do="prev" aria-label="Vorige Lage" ${s.group ? '' : 'disabled'}>‹</button>
     <button class="mid" data-do="variant" ${group && group.length > 1 ? '' : 'disabled'}>${v?.position ? `Lage ${v.position}` : 'Leersaiten'} · Griff ${s.variant + 1}/${group?.length ?? 0}</button>
     <button data-do="next" aria-label="Nächste Lage" ${s.group < s.groups.length - 1 ? '' : 'disabled'}>›</button></nav>`;
 }
 
-/** Folgeakkorde für einen Klang ohne Namen, mit kurzer Begründung aus der Stimmführung. */
-function fittingRows(midis: number[]): string {
-  const all = fittingChords(midis, scale, set.style === NO_STYLE ? [] : styleById(set.style).chords);
-  const row = (title: string, list: FittingChord[]): string => list.length ? `<p>${title}</p><div class="wrap">${list.map((f) => {
-    const names = chordTones(f.chord, scale);
-    const tone = (pc: number): string => localName(names[f.chord.pcs.indexOf(pc)], set.naming);
-    const why = [
-      f.stay.length ? `${f.stay.map(label).join(' ')} ${f.stay.length > 1 ? 'bleiben' : 'bleibt'}` : '',
-      ...f.moves.map((m) => `${label(m.from)}→${tone(m.to)}`),
-    ].filter(Boolean).join(', ');
-    return `<button data-chord="${chordKey(f.chord)}">${chordName(f.chord)}<small>${f.resolves ? 'löst auf: ' : ''}${why}</small></button>`;
-  }).join('')}</div>` : '';
-  return row(`Passt danach (Grundton wirkt wie ${label(impliedRoot(midis))}):`, pickVaried(all.filter((f) => f.inScale), 12))
-    + row('Passt auch, mit Tönen außerhalb der Skala:', pickVaried(all.filter((f) => !f.inScale), 8));
+const chordRow = (title: string, buttons: string[]): string => (buttons.length ? `<p>${title}</p><div class="chordGrid">${buttons.join('')}</div>` : '');
+
+/** Folgeakkorde in Alltagsworten; die Musiktheorie dahinter bleibt unsichtbar. */
+function followRows(fromRoot: number, list: { chord: Chord; inScale: boolean; resolves?: boolean }[]): string {
+  const buttons = (inside: boolean): string[] => list.filter((n) => n.inScale === inside).map((n) => chordButton(n.chord, '', effect(fromRoot, n.chord, n.resolves)));
+  return chordRow('Das klingt danach gut:', buttons(true)) + chordRow('Mutiger, bricht aus dem Stil aus:', buttons(false));
 }
 
 function chordModePanel(): string {
@@ -230,21 +230,23 @@ function chordModePanel(): string {
   const tones = [...new Set([...midis].sort((a, b) => a - b).map(mod12))].map(label).join(' ');
   const matches = recognizeChord(midis);
   const unnamed = !matches.length && new Set(midis.map(mod12)).size > 1;
-  const title = matches.length ? chordName(matches[0].chord) : unnamed ? intervalName(midis) ?? 'Eigener Klang' : 'Akkord';
+  const title = matches.length ? chordName(matches[0].chord) : unnamed ? 'Dein Akkord' : 'Akkord';
   let html = `<header><h2>${title}<small>${tones || 'Noch keine Töne'}</small></h2>${s.mode === 'chord' ? '' : closeButton}</header>`;
   if (matches.length) {
-    html += `<div class="wrap">${matches.map((m, i) => `<button class="${i ? '' : 'best'}" data-chord="${chordKey(m.chord)}">${chordName(m.chord)}${m.withoutFifth ? '<small>ohne Quinte</small>' : ''}</button>`).join('')}</div>`;
+    html += `<div class="chordGrid">${matches.map((m) => chordButton(m.chord)).join('')}</div>`;
   } else if (s.mode !== 'chord' && !midis.length) {
     html += '<p>Du hast keine Töne eingegeben.</p>';
   }
+  const styleTypes = set.style === NO_STYLE ? [] : styleById(set.style).chords;
   if (unnamed) {
-    html += fittingRows(midis);
+    const all = fittingChords(midis, scale, styleTypes);
+    html += followRows(impliedRoot(midis), [...pickVaried(all.filter((f) => f.inScale), 12), ...pickVaried(all.filter((f) => !f.inScale), 8)]);
     const inside = chordsContaining(midis, scale, set.onlyStyle);
-    if (inside.length) html += `<p>Akkorde, in denen alle deine Töne stecken:</p><div class="wrap">${inside.slice(0, 16).map((c) => `<button data-chord="${chordKey(c)}">${chordName(c)}</button>`).join('')}</div>`;
+    html += chordRow('So klingt dein Akkord voller:', inside.slice(0, 16).map((c) => chordButton(c)));
   }
   if (matches.length) {
-    const next = nextChords(matches[0].chord, scale, set.style === NO_STYLE ? [] : styleById(set.style).chords);
-    html += `<p>Passt danach, mit Zahl der gemeinsamen Töne:</p><div class="wrap">${next.map((n) => `<button data-chord="${chordKey(n.chord)}"${n.inScale ? '' : ' title="nicht in der Skala"'}>${chordName(n.chord)}<small>${n.common}${n.inScale ? '' : ' · außerhalb'}</small></button>`).join('')}</div>`;
+    const from = matches[0].chord;
+    html += followRows(from.root, nextChords(from, scale, styleTypes));
   }
   return html;
 }
@@ -258,7 +260,7 @@ function seqPanel(): string {
     // Zu skalenfremden Tönen gibt es im Stil keinen Akkord, daher dort alle zeigen
     const list = chordsWithTone(pc, scale, set.onlyStyle && !foreign, set.chordType);
     return `<div class="step${foreign ? ' foreign' : ''}"${i === s.step ? ' aria-current="true"' : ''}><button data-step="${i}" aria-label="Ton ${i + 1}: ${label(pc)}${foreign ? ', nicht in der Skala' : ''}">${label(pc)}</button><div>${
-      list.map((c) => `<button data-chord="${chordKey(c)}" data-at="${i}">${chordName(c)}</button>`).join('') || '<p>Kein Akkord dieser Art</p>'}</div></div>`;
+      list.map((c) => chordButton(c, `data-at="${i}"`)).join('') || '<p>Kein Akkord dieser Art</p>'}</div></div>`;
   }).join('');
   const tools = done ? '<button data-do="more">Weiter eingeben</button>' : `<button data-do="undoStep" ${s.seq.length ? '' : 'disabled'}>Letzten Ton entfernen</button>`;
   return `${head}${rows}<div class="wrap">${tools}</div>`;
@@ -371,13 +373,22 @@ function openChord(key: string): void {
   finishInput();
   if (s.panel !== 'chord') s.back = s.panel === 'chordMode' || s.panel === 'seq' ? s.panel : 'none';
   s.chord = chord;
-  s.groups = voicingsByPosition(chord, tuning(), set.frets);
+  s.grips = simpleGrips(chord, tuning(), set.frets);
+  s.groups = withSimpleGrips(voicingsByPosition(chord, tuning(), set.frets), s.grips);
   s.variant = 0;
-  // Nahe beim gewählten Ton beginnen
+  // Mit einem einfachen Griff beginnen: offen, sonst Barré nahe der Hand
   const near = s.back === 'chordMode' ? Math.min(...s.chordNotes.map((n) => n.fret).filter((f) => f > 0), 99) % 99 : s.back === 'seq' ? s.seq[s.step]?.fret ?? 0 : s.selected?.fret ?? 0;
   s.group = s.groups.reduce((best, g, i) => (Math.abs(g[0].position - near) < Math.abs(s.groups[best][0].position - near) ? i : best), 0);
+  const easy = s.grips.find((g) => g.name === 'Offen') ?? [...s.grips].sort((a, b) => Math.abs(a.position - near) - Math.abs(b.position - near))[0];
+  if (easy) selectGrip(easy);
   s.panel = 'chord';
   showVoicing();
+  $('panel').scrollTop = 0;
+}
+
+function selectGrip(g: Grip): void {
+  s.group = s.groups.findIndex((x) => x.includes(g));
+  s.variant = s.groups[s.group].indexOf(g);
 }
 
 function showVoicing(): void {
@@ -399,6 +410,9 @@ $('panel').addEventListener('click', (e) => {
   if (b.dataset.chord && (s.mode === 'idle' || typing())) {
     if (b.dataset.at) s.step = Number(b.dataset.at);
     openChord(b.dataset.chord);
+  } else if (b.dataset.grip) {
+    selectGrip(s.grips[Number(b.dataset.grip)]);
+    showVoicing();
   } else if (b.dataset.step) selectStep(Number(b.dataset.step));
   else if (b.dataset.root) { set.root = Number(b.dataset.root); storeStyle(); }
   else if (b.dataset.shift) shiftNote(Number(b.dataset.shift));

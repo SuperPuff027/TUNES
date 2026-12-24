@@ -75,7 +75,7 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 .dot.chord circle { fill: var(--chord); }
 .dot.root circle { fill: var(--root); }
 .withChord .dot.scale { opacity: .45; }
-.withChord .dot.same, .withChord .dot.octave { opacity: .35; }
+.withChord .dot.same, .withChord .dot.octave, .withChord .dot.played { opacity: .35; }
 
 #panel { flex: none; width: 262px; background: var(--surface); border-radius: 8px; padding: 8px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 #panel header { display: flex; align-items: center; gap: 4px; }
@@ -89,7 +89,6 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 #panel nav .mid { flex: 1; padding: 0 4px; font-size: 13px; }
 .wrap { display: flex; flex-wrap: wrap; gap: 6px; }
 .wrap button { height: 38px; padding: 0 10px; }
-.wrap button.best { border-color: var(--root); }
 .wrap small { color: var(--quiet); margin-left: 5px; }
 #panel input { width: 100%; height: 38px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 8px; }
 .shape line { stroke: var(--fret); }
@@ -115,7 +114,21 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 .switch input:checked { background: #1f8f79; }
 .switch input:checked::after { transform: translateX(16px); }
 #chordList { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; align-items: center; color: var(--quiet); font-size: 14px; }
-#chordList button { flex: none; color: var(--ink); min-width: 48px; font-size: 15px; }
+#chordList button { flex: none; color: var(--ink); }
+button.chordBtn { height: auto; min-height: 40px; padding: 4px 10px; display: grid; align-content: center; justify-items: start; text-align: left; line-height: 1.2; font-weight: 400; }
+.chordBtn b { font-size: 15px; font-weight: 600; }
+.chordBtn small { margin: 0; font-size: 12px; color: var(--quiet); white-space: nowrap; }
+/* Im Fenster steht der Name links, Stimmung und Wirkung rechts daneben */
+.chordGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 6px; }
+.chordGrid .chordBtn { grid-template-columns: 58px 1fr; column-gap: 6px; }
+.chordGrid .chordBtn b { grid-row: 1 / span 2; align-self: center; }
+.chordGrid .chordBtn small { grid-column: 2; }
+.chordGrid .chordBtn small:only-of-type { grid-row: 1 / span 2; align-self: center; }
+.chordBtn .change { color: var(--root); }
+.grips { display: flex; gap: 6px; flex-wrap: wrap; }
+.grips button { height: 32px; padding: 0 10px; font-size: 13px; }
+.grips button[aria-pressed="true"] { background: var(--root); border-color: var(--root); color: var(--on-light); font-weight: 600; }
+#chordList button[aria-pressed="true"] small { color: inherit; }
 #chordList button[aria-pressed="true"] { background: var(--root); border-color: var(--root); color: var(--on-light); font-weight: 600; }
 
 .legend { display: none; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--quiet); flex: none; }
@@ -146,7 +159,7 @@ dialog ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .step.foreign[aria-current] > button { background: var(--foreign); color: var(--on-light); }
 .step > div { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .step > div::-webkit-scrollbar { display: none; }
-.step > div button { flex: none; height: 38px; padding: 0 10px; }
+.step > div button { flex: none; }
 .take { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--raised); }
 .take .open { flex: 1; min-width: 0; height: auto; min-height: 52px; padding: 6px 0; border: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .take .open small { display: block; color: var(--quiet); }
@@ -168,15 +181,18 @@ dialog footer p { flex-basis: 100%; }
   .choices { grid-template-columns: 1fr; }
   #app { overflow-y: auto; }
   .stage { flex-shrink: 0; }
-  .stage:has(#panel:not([hidden])) { min-height: 372px; }
+  .stage:has(#panel:not([hidden])) { min-height: 412px; }
   .top .grow { display: none; }
   .top .pick { flex: 1 1 44%; }
   .top .pick select { flex: 1; }
   .stage { flex-direction: column; }
   #board { flex: 1 1 200px; min-height: 160px; max-height: 340px; }
-  #panel { width: auto; flex: 0 0 204px; }
+  #panel { width: auto; flex: 0 0 244px; }
   .legend:not(.all) { display: none; }
 }
 /* Safari auf iPhone und iPad vergrößert die Seite bei Feldern unter 16 px */
 @supports (-webkit-touch-callout: none) { select, input, #panel input { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { #track, .switch input, .switch input::after { transition: none; } }
+
+/* Quer auf dem Handy zeigt schon das große Griffbrett den Griff */
+@media (max-height: 439px) and (orientation: landscape) { #panel .shape { display: none; } }

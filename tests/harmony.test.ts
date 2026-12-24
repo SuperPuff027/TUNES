@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { recognizeChord } from '../src/music/chords';
-import { fittingChords, impliedRoot, intervalName, pickVaried } from '../src/music/harmony';
+import { fittingChords, impliedRoot, pickVaried } from '../src/music/harmony';
 import { NO_STYLE, scaleFor } from '../src/music/scales';
 
 const free = scaleFor(NO_STYLE, 0, '');
@@ -11,7 +11,6 @@ describe('passende Akkorde zu Klängen ohne Namen', () => {
   const shape = [55, 59, 59]; // G (D-Saite), B (G-Saite), B leer
   it('G B B: B5 steht weit vorn, B bleibt liegen, G rückt zum F♯', () => {
     expect(recognizeChord(shape)).toEqual([]);
-    expect(intervalName(shape)).toBe('Große Terz');
     expect(impliedRoot(shape)).toBe(7);
     const list = pickVaried(fittingChords(shape, free), 12);
     expect(list.slice(0, 3).map(key)).toContain('11:5');

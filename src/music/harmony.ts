@@ -2,17 +2,7 @@ import { ALL_CHORDS, CHORD_TYPES, MOTION, inScale, type Chord } from './chords';
 import { mod12 } from './notes';
 import type { Scale } from './scales';
 
-const INTERVALS = ['Prime', 'Kleine Sekunde', 'Große Sekunde', 'Kleine Terz', 'Große Terz', 'Quarte', 'Tritonus', 'Quinte', 'Kleine Sexte', 'Große Sexte', 'Kleine Septime', 'Große Septime'];
-
 const classes = (midis: number[]): number[] => [...new Set(midis.map(mod12))];
-
-/** Name des Zweiklangs vom tiefsten Ton aus, sonst null. */
-export function intervalName(midis: number[]): string | null {
-  const pcs = classes(midis);
-  if (pcs.length !== 2) return null;
-  const bass = mod12(Math.min(...midis));
-  return INTERVALS[mod12(pcs.find((pc) => pc !== bass)! - bass)];
-}
 
 /** Wie stark ein Ton im Abstand x den Grundton stützt: Quinte und Terz mehr als Septime und None. */
 const SUPPORT: Record<number, number> = { 0: 10, 7: 5, 4: 3, 3: 2, 10: 2, 2: 1 };
