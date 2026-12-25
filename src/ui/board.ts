@@ -199,5 +199,5 @@ export function legendHtml(): string {
   const item = (cls: string, text: string, foreign = false): string =>
     `<span><svg viewBox="0 0 20 20" aria-hidden="true"><g class="dot ${cls}">${mark(10, 10, 8, foreign)}</g></svg>${text}</span>`;
   return item('played', 'gespielter Ton') + item('same', 'gleiche Tonhöhe') + item('octave', 'gleicher Ton, andere Oktave') +
-    item('scale', 'passt zur Skala') + item('played foreign', 'nicht in der Skala', true) + item('root', 'Grundton im Akkord') + item('chord', 'Akkordton');
+    item('scale', 'passt zum Stil') + item('played foreign', 'passt nicht zum Stil', true) + item('root', 'Hauptton im Akkord') + item('chord', 'Akkordton');
 }

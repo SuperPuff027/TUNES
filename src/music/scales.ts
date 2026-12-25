@@ -1,11 +1,11 @@
 import data from '../data/styles.json';
 import { mod12, parseIntervals, pcNames, spell, type Interval } from './notes';
 
-export interface ScaleDef { id: string; name: string; intervals: Interval[] }
+export interface ScaleDef { id: string; name: string; /** Wirkung in Alltagsworten */ mood: string; intervals: Interval[] }
 export interface StyleDef { id: string; name: string; default: string; more: string[]; /** typische Akkordarten, stehen bei Vorschlägen weiter vorn */ chords: string[] }
 
 export const SCALES: Record<string, ScaleDef> = Object.fromEntries(
-  Object.entries(data.scales).map(([id, s]) => [id, { id, name: s.name, intervals: parseIntervals(s.intervals) }]),
+  Object.entries(data.scales).map(([id, s]) => [id, { id, name: s.name, mood: s.mood, intervals: parseIntervals(s.intervals) }]),
 );
 export const STYLES: StyleDef[] = data.styles;
 export const styleById = (id: string): StyleDef => STYLES.find((s) => s.id === id) ?? STYLES[0];
@@ -21,7 +21,7 @@ export function makeScale(root: number, scaleId: string): Scale {
 /** Auswahl „Kein Stil“: keine Skala, alle Akkorde passen. */
 export const NO_STYLE = 'none';
 const FREE: Scale = {
-  root: -1, def: { id: NO_STYLE, name: 'Kein Stil', intervals: [] }, pcs: new Set(), tones: [],
+  root: -1, def: { id: NO_STYLE, name: 'Kein Stil', mood: '', intervals: [] }, pcs: new Set(), tones: [],
   names: ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'],
 };
 export const scaleFor = (style: string, root: number, scaleId: string): Scale => (style === NO_STYLE ? FREE : makeScale(root, scaleId));

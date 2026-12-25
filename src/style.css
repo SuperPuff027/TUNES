@@ -196,3 +196,8 @@ dialog footer p { flex-basis: 100%; }
 
 /* Quer auf dem Handy zeigt schon das große Griffbrett den Griff */
 @media (max-height: 439px) and (orientation: landscape) { #panel .shape { display: none; } }
+
+/* Lange Beschreibungen kürzen sich im geschlossenen Feld, die Liste zeigt sie ganz */
+.pick select { max-width: 100%; text-overflow: ellipsis; }
+.pick.type { flex: 0 1 auto; max-width: 150px; }
+@media (orientation: landscape) { .top .pick:has(#scale) { max-width: 210px; } }

@@ -8,7 +8,7 @@ import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, ne
 import { choosePosition, togglePosition, type BoardView, type Position } from './music/fretboard';
 import { simpleGrips, withSimpleGrips, type Grip } from './music/grips';
 import { fittingChords, impliedRoot, pickVaried } from './music/harmony';
-import { effect, mood } from './music/moods';
+import { MOODS, effect, mood } from './music/moods';
 import { TUNINGS, localName, mod12, tuningById } from './music/notes';
 import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
 import { isIOS, isInstalled } from './platform';
@@ -102,6 +102,9 @@ function render(): void {
   renderPanel();
 }
 
+/** Erst die Wirkung, dahinter klein gehalten der Fachname für alle, die ihn kennen. */
+const plain = (moodText: string, name: string): string => `${moodText[0].toUpperCase()}${moodText.slice(1)} (${name})`;
+
 function options(el: HTMLSelectElement, list: { value: string; text: string }[], value: string): void {
   const html = list.map((o) => `<option value="${o.value}">${esc(o.text)}</option>`).join('');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
@@ -114,9 +117,9 @@ function renderControls(): void {
   options($('style'), [{ value: NO_STYLE, text: 'Kein Stil' }, ...STYLES.map((x) => ({ value: x.id, text: x.name }))], set.style);
   for (const id of ['root', 'scale', 'onlyStyle']) $(id).closest('label')!.hidden = set.style === NO_STYLE;
   options($('root'), Array.from({ length: 12 }, (_, r) => ({ value: String(r), text: localName(makeScale(r, set.scale).tones[0], set.naming) })), String(set.root));
-  options($('scale'), [style.default, ...style.more].map((id) => ({ value: id, text: SCALES[id].name })), set.scale);
+  options($('scale'), [style.default, ...style.more].map((id) => ({ value: id, text: plain(SCALES[id].mood, SCALES[id].name) })), set.scale);
   options($('tuning'), TUNINGS.map((t) => ({ value: t.id, text: t.name })), set.tuning);
-  options($('chordType'), [{ value: 'all', text: 'Alle Akkorde' }, ...CHORD_TYPES.map((t) => ({ value: t.id, text: t.label }))], set.chordType);
+  options($('chordType'), [{ value: 'all', text: 'Alle Akkorde' }, ...CHORD_TYPES.map((t) => ({ value: t.id, text: plain(MOODS[t.id], t.label) }))], set.chordType);
   options($('snap'), SNAPS.map((x) => ({ value: x.id, text: x.name })), set.snap);
   $<HTMLSelectElement>('tuning').disabled = locked;
   $<HTMLSelectElement>('frets').disabled = locked;
@@ -148,11 +151,11 @@ function statusText(): string {
   if (p.length === 1) {
     const pc = mod12(midiAt(p[0]));
     const where = p[0].fret === 0 ? `leere ${stringName(p[0].string)}-Saite` : `${stringName(p[0].string)}-Saite, Bund ${p[0].fret}`;
-    return `Gespielt: ${label(pc)}, ${where}${isForeign(scale, pc) ? ' (nicht in der Skala)' : ''}`;
+    return `Gespielt: ${label(pc)}, ${where}${isForeign(scale, pc) ? ' (passt nicht zum Stil)' : ''}`;
   }
   if (s.take) return s.take.name;
   if (set.style === NO_STYLE) return '';
-  return `${label(set.root)} ${scale.def.name}: ${scale.tones.map((t) => localName(t, set.naming)).join(' ')}`;
+  return `Diese Töne passen: ${scale.tones.map((t) => localName(t, set.naming)).join(' ')}`;
 }
 
 function renderStrip(): void {
@@ -182,8 +185,8 @@ function renderChords(): void {
   const active = s.panel === 'chord' && s.chord ? chordKey(s.chord) : '';
   el.innerHTML = list.length
     ? list.map((c) => chordButton(c, `aria-pressed="${chordKey(c) === active}"`)).join('')
-    : set.onlyStyle && isForeign(scale, mod12(midiAt(single))) ? 'Dieser Ton liegt nicht in der Skala. Schalte „Nur im Stil“ aus, um Akkorde zu sehen.'
-    : set.onlyStyle ? 'Kein Akkord dieser Art liegt ganz in der Skala. Schalte „Nur im Stil“ aus.' : 'Kein passender Akkord.';
+    : set.onlyStyle && isForeign(scale, mod12(midiAt(single))) ? 'Dieser Ton passt nicht zum Stil. Schalte „Nur im Stil“ aus, um Akkorde zu sehen.'
+    : set.onlyStyle ? 'Kein Akkord dieser Art passt ganz zum Stil. Schalte „Nur im Stil“ aus.' : 'Kein passender Akkord.';
 }
 
 const closeButton = '<button class="icon" data-do="close" aria-label="Schließen">×</button>';
@@ -213,7 +216,7 @@ function chordPanel(c: Chord): string {
     ${s.grips.length ? `<div class="grips">${s.grips.map((g, i) => `<button data-grip="${i}" aria-pressed="${g === v}">${g.name}</button>`).join('')}</div>` : ''}
     ${v ? shapeSvg(v, tuning(), c.root, label, set.lefty, set.lowOnTop) : '<p>Kein spielbarer Griff.</p>'}
     <nav><button data-do="prev" aria-label="Vorige Lage" ${s.group ? '' : 'disabled'}>‹</button>
-    <button class="mid" data-do="variant" ${group && group.length > 1 ? '' : 'disabled'}>${v?.position ? `Lage ${v.position}` : 'Leersaiten'} · Griff ${s.variant + 1}/${group?.length ?? 0}</button>
+    <button class="mid" data-do="variant" ${group && group.length > 1 ? '' : 'disabled'}>${v?.position ? `Ab Bund ${v.position}` : 'Leere Saiten'} · Griff ${s.variant + 1}/${group?.length ?? 0}</button>
     <button data-do="next" aria-label="Nächste Lage" ${s.group < s.groups.length - 1 ? '' : 'disabled'}>›</button></nav>`;
 }
 
@@ -259,7 +262,7 @@ function seqPanel(): string {
     const foreign = isForeign(scale, pc);
     // Zu skalenfremden Tönen gibt es im Stil keinen Akkord, daher dort alle zeigen
     const list = chordsWithTone(pc, scale, set.onlyStyle && !foreign, set.chordType);
-    return `<div class="step${foreign ? ' foreign' : ''}"${i === s.step ? ' aria-current="true"' : ''}><button data-step="${i}" aria-label="Ton ${i + 1}: ${label(pc)}${foreign ? ', nicht in der Skala' : ''}">${label(pc)}</button><div>${
+    return `<div class="step${foreign ? ' foreign' : ''}"${i === s.step ? ' aria-current="true"' : ''}><button data-step="${i}" aria-label="Ton ${i + 1}: ${label(pc)}${foreign ? ', passt nicht zum Stil' : ''}">${label(pc)}</button><div>${
       list.map((c) => chordButton(c, `data-at="${i}"`)).join('') || '<p>Kein Akkord dieser Art</p>'}</div></div>`;
   }).join('');
   const tools = done ? '<button data-do="more">Weiter eingeben</button>' : `<button data-do="undoStep" ${s.seq.length ? '' : 'disabled'}>Letzten Ton entfernen</button>`;
@@ -277,7 +280,7 @@ function takePanel(t: Take): string {
   const roots = free ? [] : suggestRoots(t.notes, set.scale);
   return `<header><h2>Aufnahme<small>${plural(t.notes.length, 'Ton', 'Töne')}, ${clock(t.duration)}</small></h2>${closeButton}</header>
     <input id="takeName" aria-label="Name der Aufnahme" maxlength="80" value="${esc(t.name)}">
-    ${roots.length ? `<p>Grundtöne, deren Skala (${scale.def.name}) am besten passt:</p><div class="wrap">${roots.map((r) => `<button data-root="${r.root}" class="${r.root === set.root ? 'best' : ''}">${localName(makeScale(r.root, set.scale).tones[0], set.naming)}<small>${Math.round(r.coverage * 100)} %</small></button>`).join('')}</div>` : free && t.notes.length ? '<p>Wähle oben einen Stil, dann schlägt Tunes passende Grundtöne vor.</p>' : '<p>Kein einzelner Ton erkannt. Am besten klappt eine Gitarre allein, Ton für Ton gespielt. Leise Töne findet die App eher, wenn du in den Einstellungen die Empfindlichkeit erhöhst und die Datei neu lädst.</p>'}`;
+    ${roots.length ? `<p>Haupttöne, die am besten zu deiner Aufnahme passen:</p><div class="wrap">${roots.map((r) => `<button data-root="${r.root}" class="${r.root === set.root ? 'best' : ''}">${localName(makeScale(r.root, set.scale).tones[0], set.naming)}<small>${Math.round(r.coverage * 100)} %</small></button>`).join('')}</div>` : free && t.notes.length ? '<p>Wähle oben einen Stil, dann schlägt Tunes passende Haupttöne vor.</p>' : '<p>Kein einzelner Ton erkannt. Am besten klappt eine Gitarre allein, Ton für Ton gespielt. Leise Töne findet die App eher, wenn du in den Einstellungen die Empfindlichkeit erhöhst und die Datei neu lädst.</p>'}`;
 }
 
 let toastTimer = 0;
