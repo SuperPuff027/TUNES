@@ -2,6 +2,8 @@
 
 Browser-App (PWA) für Chrome auf Android und Safari auf dem iPhone (ab iOS 16.4): erkennt Gitarrentöne in Audiodateien, zeigt sie auf dem Griffbrett und schlägt passende Akkorde und Skalentöne vor. Läuft offline, ohne Account; alle Daten bleiben auf dem Gerät.
 
+Am Computer (Fenster ab 900 × 540 Pixel, quer) zeigt sie den ganzen Hals auf einmal, darunter Akkorde und Vorschläge nebeneinander. Handys behalten ihre eigene Ansicht.
+
 ## Entwickeln
 
 Benötigt Node.js ab Version 22.12.

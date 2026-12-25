@@ -23,6 +23,9 @@ interface Layout { x: (wire: number) => number; mid: (fret: number) => number; y
 
 const INLAYS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
 
+/** Computer-Ansicht: der ganze Hals auf einmal. Dieselbe Bedingung steht in style.css; Handys sind quer nie so hoch. */
+const WIDE = matchMedia('(min-width: 900px) and (min-height: 540px) and (orientation: landscape)');
+
 export class Board {
   private readonly track: HTMLElement;
   private readonly views: SVGSVGElement[];
@@ -50,7 +53,7 @@ export class Board {
       dragging = false;
     });
     root.addEventListener('pointermove', (e) => {
-      if (!from || e.pointerId !== from.id) return;
+      if (!from || e.pointerId !== from.id || WIDE.matches) return;
       const dx = e.clientX - from.x;
       if (!dragging && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(e.clientY - from.y)) {
         dragging = true;
@@ -79,7 +82,7 @@ export class Board {
   }
 
   /** Platz der aktuellen Ansicht im Streifen; gespiegelt liegt die hohe Lage links. */
-  private slot(): number { return this.model!.mirror ? 1 - this.model!.view : this.model!.view; }
+  private slot(): number { return WIDE.matches ? 0 : this.model!.mirror ? 1 - this.model!.view : this.model!.view; }
   private place(dx: number): void {
     const x = Math.max(-this.w, Math.min(0, -this.slot() * this.w + dx));
     this.track.style.transform = `translateX(${x}px)`;
@@ -87,9 +90,10 @@ export class Board {
 
   private layout(view: BoardView): Layout {
     const m = this.model!;
-    const [lo, hi] = viewRange(view, m.frets);
+    const wide = WIDE.matches;
+    const [lo, hi] = wide ? [0, m.frets] : viewRange(view, m.frets);
     const left = view === 0 ? 56 : 68;
-    const right = view === 0 ? 50 : 8;
+    const right = wide ? 16 : view === 0 ? 50 : 8;
     const length = this.w - left - right;
     const flipX = (v: number): number => (m.mirror ? this.w - v : v);
     const raw = (n: number): number => left + (length * (fretDistance(n) - fretDistance(lo))) / (fretDistance(hi) - fretDistance(lo));
@@ -106,13 +110,14 @@ export class Board {
   private hit(clientX: number, clientY: number): Position | null {
     const m = this.model!;
     const box = this.root.getBoundingClientRect();
-    const l = this.layout(m.view);
+    const view = WIDE.matches ? 0 : m.view;
+    const l = this.layout(view);
     const row = Math.max(0, Math.min(5, Math.round((clientY - box.top - 17) / l.dy)));
     const string = m.lowOnTop ? row : 5 - row;
     const x = clientX - box.left;
     let best: Position | null = null;
     let dist = Infinity;
-    for (let fret = m.view === 0 ? 0 : 12; fret <= l.hi; fret++) {
+    for (let fret = view === 0 ? 0 : 12; fret <= l.hi; fret++) {
       const d = Math.abs(l.mid(fret) - x);
       if (d < dist) { dist = d; best = { string, fret }; }
     }
@@ -129,8 +134,9 @@ export class Board {
     this.flip.classList.toggle('left', (model.view === 1) !== model.mirror);
     this.flip.setAttribute('aria-label', model.view ? 'Bund 0 bis 12 zeigen' : `Bund 12 bis ${model.frets} zeigen`);
     this.views.forEach((svg, v) => {
+      if (v && WIDE.matches) return;
       svg.setAttribute('viewBox', `0 0 ${this.w} ${this.h}`);
-      svg.setAttribute('aria-hidden', String(v !== model.view));
+      svg.setAttribute('aria-hidden', String(!WIDE.matches && v !== model.view));
       svg.innerHTML = this.neck(this.layout(v as BoardView), v as BoardView) + this.dots(this.layout(v as BoardView), v as BoardView);
     });
     this.place(0);
@@ -162,7 +168,8 @@ export class Board {
 
   private dots(l: Layout, view: BoardView): string {
     const m = this.model!;
-    const r = Math.min(12, l.dy * 0.43);
+    // Am ganzen Hals liegen die hohen Bünde eng beieinander
+    const r = Math.min(12, l.dy * 0.43, WIDE.matches ? Math.abs(l.x(l.hi) - l.x(l.hi - 1)) * 0.47 : 12);
     const played = new Set(m.played.map((p) => `${p.string}:${p.fret}`));
     const focus = m.echo && m.played.length === 1 ? m.tuning[m.played[0].string] + m.played[0].fret : null;
     let s = '';
