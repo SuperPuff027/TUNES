@@ -4,6 +4,12 @@ Browser-App (PWA) für Chrome auf Android und Safari auf dem iPhone (ab iOS 16.4
 
 Am Computer (Fenster ab 900 × 540 Pixel, quer) zeigt sie den ganzen Hals auf einmal, darunter Akkorde und Vorschläge nebeneinander. Handys behalten ihre eigene Ansicht.
 
+Beim Start wählt man einen von drei Modi:
+
+- **Jam:** Töne, Akkorde und Tonfolgen eingeben oder eine Audiodatei laden und passende Akkorde finden.
+- **Learn:** 83 Tonleitern auf dem ganzen Hals oder Position für Position, in jeder Stimmung, mit den passenden Akkorden.
+- **Tabs:** Guitar-Pro- und MusicXML-Dateien oder Text-Tabs laden, eigene Tabs schreiben, abspielen und die Griffe mitlesen. Ein Songsterr-Link führt zum Lied; die Noten kommen über den offiziellen Export von Songsterr Plus in die App. Tabs sind nicht Teil der Sicherung der Aufnahmen.
+
 ## Entwickeln
 
 Benötigt Node.js ab Version 22.12.
@@ -27,6 +33,8 @@ Offline-Betrieb und Installation funktionieren nur über HTTPS oder `localhost`.
 | Pfad | Inhalt |
 | --- | --- |
 | `src/data/styles.json` | Stile und Skalen; neue Einträge brauchen keine Codeänderung |
+| `src/data/learnScales.ts` | Tonleitern für Learn |
+| `src/modes/tabs.ts`, `src/tabs-import.ts` | Modus Tabs und das Lesen von Dateien |
 | `src/music/` | Noten, Skalen, Akkorde, Griffberechnung, Einrasten |
 | `src/audio/` | Tonerkennung (McLeod) für Audiodateien, Wiedergabe |
 | `src/storage/` | IndexedDB, Export und Import als ZIP |
@@ -40,3 +48,7 @@ Die Tests nutzen künstliche Gitarrensignale. Mit echter Gitarre zu prüfen:
 - 50 einzelne Töne über alle Saiten: mindestens 48 mit richtiger Oktave
 - Wiedergabe: Punkte und Ton hörbar synchron, auch über Bluetooth
 - Geladene Audiodateien nach Neustart und im Flugmodus noch da
+
+## Fremde Bausteine
+
+Das Lesen von Guitar Pro und MusicXML übernimmt [alphaTab](https://github.com/CoderLine/alphaTab) (Lizenz MPL-2.0, unverändert eingebunden).

@@ -15,7 +15,7 @@ function bufferFor(ctx: AudioContext, midi: number): AudioBuffer {
   return b;
 }
 
-export interface Voice { stop(): void }
+export interface Voice { stop(): void; done(run: () => void): void }
 
 export function playAt(ctx: AudioContext, midi: number, when: number, dur: number, level = 0.5): Voice {
   const src = new AudioBufferSourceNode(ctx, { buffer: bufferFor(ctx, midi) });
@@ -26,7 +26,7 @@ export function playAt(ctx: AudioContext, midi: number, when: number, dur: numbe
   src.connect(gain).connect(ctx.destination);
   src.start(when);
   src.stop(end + 0.1);
-  return { stop: () => src.stop() };
+  return { stop: () => src.stop(), done: (run) => { src.onended = run; } };
 }
 
 let current: Voice | null = null;
@@ -41,5 +41,5 @@ export async function strum(midis: number[]): Promise<void> {
   const ctx = await audioContext();
   current?.stop();
   const voices = midis.map((m, i) => playAt(ctx, m, ctx.currentTime + 0.01 + i * 0.03, 2, 0.28));
-  current = { stop: () => voices.forEach((v) => v.stop()) };
+  current = { stop: () => voices.forEach((v) => v.stop()), done: () => undefined };
 }

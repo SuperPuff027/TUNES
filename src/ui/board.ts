@@ -17,6 +17,12 @@ export interface BoardModel {
   echo: boolean;
   voicing: Voicing | null;
   chordRoot: number;
+  /** Hauptton der Tonleiter hervorheben (Learn). */
+  tonic?: number;
+  /** Nur diese Stellen ("Saite:Bund") kräftig zeigen, den Rest der Tonleiter blass. */
+  shape?: Set<string> | null;
+  /** Gleich folgende Töne (Tabs). */
+  hints?: Position[];
 }
 
 interface Layout { x: (wire: number) => number; mid: (fret: number) => number; y: (s: number) => number; dy: number; lo: number; hi: number; w: number }
@@ -98,12 +104,12 @@ export class Board {
     const flipX = (v: number): number => (m.mirror ? this.w - v : v);
     const raw = (n: number): number => left + (length * (fretDistance(n) - fretDistance(lo))) / (fretDistance(hi) - fretDistance(lo));
     const top = 17;
-    const dy = (this.h - top - 34) / 5;
+    const dy = (this.h - top - 34) / (m.tuning.length - 1);
     return {
       lo, hi, dy, w: this.w,
       x: (n) => flipX(raw(n)),
       mid: (n) => flipX(n === 0 ? 34 : (raw(n - 1) + raw(n)) / 2),
-      y: (s) => top + dy * (m.lowOnTop ? s : 5 - s),
+      y: (s) => top + dy * (m.lowOnTop ? s : m.tuning.length - 1 - s),
     };
   }
 
@@ -112,8 +118,9 @@ export class Board {
     const box = this.root.getBoundingClientRect();
     const view = WIDE.matches ? 0 : m.view;
     const l = this.layout(view);
-    const row = Math.max(0, Math.min(5, Math.round((clientY - box.top - 17) / l.dy)));
-    const string = m.lowOnTop ? row : 5 - row;
+    const last = m.tuning.length - 1;
+    const row = Math.max(0, Math.min(last, Math.round((clientY - box.top - 17) / l.dy)));
+    const string = m.lowOnTop ? row : last - row;
     const x = clientX - box.left;
     let best: Position | null = null;
     let dist = Infinity;
@@ -144,8 +151,9 @@ export class Board {
 
   private neck(l: Layout, view: BoardView): string {
     const m = this.model!;
-    const top = Math.min(l.y(0), l.y(5));
-    const bottom = Math.max(l.y(0), l.y(5));
+    const last = m.tuning.length - 1;
+    const top = Math.min(l.y(0), l.y(last));
+    const bottom = Math.max(l.y(0), l.y(last));
     const centre = (top + bottom) / 2;
     let s = '';
     for (const n of INLAYS) {
@@ -156,11 +164,11 @@ export class Board {
         : `<circle class="inlay" cx="${x}" cy="${centre}" r="6"/>`;
     }
     for (let n = l.lo; n <= l.hi; n++) s += `<line class="${n === 0 ? 'nut' : 'fret'}" x1="${l.x(n)}" x2="${l.x(n)}" y1="${top - 4}" y2="${bottom + 4}"/>`;
-    for (let i = 0; i < 6; i++) {
-      s += `<line class="str" x1="${l.x(l.lo)}" x2="${l.x(l.hi)}" y1="${l.y(i)}" y2="${l.y(i)}" stroke-width="${2.6 - i * 0.33}"/>`;
+    for (let i = 0; i <= last; i++) {
+      s += `<line class="str" x1="${l.x(l.lo)}" x2="${l.x(l.hi)}" y1="${l.y(i)}" y2="${l.y(i)}" stroke-width="${2.6 - (i * 1.65) / last}"/>`;
       const name = m.label(mod12(m.tuning[i]));
       const at = view === 0 ? 10 : 57;
-      s += `<text x="${m.mirror ? l.w - at : at}" y="${l.y(i)}">${i === 5 ? name.toLowerCase() : name}</text>`;
+      s += `<text x="${m.mirror ? l.w - at : at}" y="${l.y(i)}">${i === last && last > 3 ? name.toLowerCase() : name}</text>`;
     }
     for (let n = view === 0 ? 1 : 12; n <= l.hi; n++) if (INLAYS.includes(n)) s += `<text x="${l.mid(n)}" y="${this.h - 9}">${n}</text>`;
     return s;
@@ -172,8 +180,9 @@ export class Board {
     const r = Math.min(12, l.dy * 0.43, WIDE.matches ? Math.abs(l.x(l.hi) - l.x(l.hi - 1)) * 0.47 : 12);
     const played = new Set(m.played.map((p) => `${p.string}:${p.fret}`));
     const focus = m.echo && m.played.length === 1 ? m.tuning[m.played[0].string] + m.played[0].fret : null;
+    const hints = new Set((m.hints ?? []).map((p) => `${p.string}:${p.fret}`));
     let s = '';
-    for (let string = 0; string < 6; string++) {
+    for (let string = 0; string < m.tuning.length; string++) {
       for (let fret = view === 0 ? 0 : 12; fret <= l.hi; fret++) {
         const midi = m.tuning[string] + fret;
         const pc = mod12(midi);
@@ -183,7 +192,8 @@ export class Board {
         else if (played.has(`${string}:${fret}`)) kind = 'played';
         else if (focus !== null && midi === focus) kind = 'same';
         else if (focus !== null && pc === mod12(focus)) kind = 'octave';
-        else if (inScale) kind = 'scale';
+        else if (hints.has(`${string}:${fret}`)) kind = 'same';
+        else if (inScale) kind = pc === m.tonic ? 'tonic' : 'scale';
         if (m.voicing && fret === 0 && m.voicing.frets[string] < 0 && !kind) kind = 'mute';
         if (!kind) continue;
         const x = l.mid(fret);
@@ -191,7 +201,8 @@ export class Board {
         if (kind === 'mute') { s += `<text x="${x}" y="${y}">×</text>`; continue; }
         const foreign = isForeign(m.scale, pc) && ['played', 'same', 'octave'].includes(kind);
         const size = kind === 'scale' ? r * 0.82 : r;
-        s += `<g class="dot ${kind}${foreign ? ' foreign' : ''}">${mark(x, y, size, foreign)}<text x="${x}" y="${y}">${m.label(pc)}</text></g>`;
+        const dim = m.shape && !m.shape.has(`${string}:${fret}`) && (kind === 'scale' || kind === 'tonic');
+        s += `<g class="dot ${kind}${foreign ? ' foreign' : ''}${dim ? ' dim' : ''}">${mark(x, y, size, foreign)}<text x="${x}" y="${y}">${m.label(pc)}</text></g>`;
       }
     }
     return s;

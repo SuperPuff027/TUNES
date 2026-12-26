@@ -15,15 +15,35 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
-  <div id="app">
+  <section id="home">
+    <h1>Tunes</h1>
+    <p>Was möchtest du machen?</p>
+    <div class="modes">
+      <button data-go="jam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.500" cy="15" r="2.5"/></svg><b>Jam</b><span>Eigene Ideen spielen und passende Akkorde dazu finden</span></button>
+      <button data-go="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M8 4v16M15 4v16"/></svg><b>Learn</b><span>Tonleitern in allen Positionen auf dem Hals sehen und üben</span></button>
+      <button data-go="tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h3M13 9h3M8 13h5M8 16h8"/></svg><b>Tabs</b><span>Tabs laden oder selbst schreiben und mitspielen</span></button>
+    </div>
+  </section>
+
+  <div id="app" data-mode="home" hidden>
     <header class="row top">
-      <label class="pick"><span>Stil</span><select id="style"></select></label>
-      <label class="pick"><span>Hauptton</span><select id="root"></select></label>
-      <label class="pick"><span>Klang</span><select id="scale"></select></label>
-      <label class="pick"><span>Stimmung</span><select id="tuning"></select></label>
+      <button class="icon" id="goHome" aria-label="Startseite"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
+      <label class="pick learn wide"><span>Tonleiter</span><select id="learnScale"></select></label>
+      <label class="pick learn"><span>Hauptton</span><select id="learnRoot"></select></label>
+      <label class="pick learn"><span>Stimmung</span><select id="learnTuning"></select></label>
+      <b class="tabs" id="tabTitle"></b>
+      <label class="pick tabs"><span>Spur</span><select id="tabTrack"></select></label>
+      <input class="tabs edit" id="tabName" aria-label="Name des Tabs" maxlength="80">
+      <label class="pick tabs edit"><span>Tempo</span><input type="number" id="tabBpm" min="30" max="300" inputmode="numeric"></label>
+      <label class="pick tabs edit"><span>Stimmung</span><select id="tabTuning"></select></label>
+      <label class="pick jam"><span>Stil</span><select id="style"></select></label>
+      <label class="pick jam"><span>Hauptton</span><select id="root"></select></label>
+      <label class="pick jam"><span>Klang</span><select id="scale"></select></label>
+      <label class="pick jam"><span>Stimmung</span><select id="tuning"></select></label>
       <span class="grow"></span>
-      <button class="icon" id="openTakes" aria-label="Aufnahmen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
-      <button class="icon" id="openTempo" aria-label="Tempo und Einrasten"><svg viewBox="0 0 24 24"><path d="M9 4h6l4 16H5zM12 15l5-9M6.5 15h11"/></svg></button>
+      <button class="icon tabs" id="openTabs" aria-label="Tabs laden"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+      <button class="icon jam" id="openTakes" aria-label="Aufnahmen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+      <button class="icon jam" id="openTempo" aria-label="Tempo und Einrasten"><svg viewBox="0 0 24 24"><path d="M9 4h6l4 16H5zM12 15l5-9M6.5 15h11"/></svg></button>
       <button class="icon" id="openSettings" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
     </header>
 
@@ -35,9 +55,31 @@
       <aside id="panel" hidden></aside>
     </main>
 
-    <div id="strip" aria-label="Töne der Aufnahme" hidden></div>
+    <div id="learnShapes" class="learn chips" aria-label="Positionen"></div>
+    <div class="row actions learn">
+      <button id="learnListen">Anhören</button>
+      <button id="learnChords" aria-controls="panel">Akkorde</button>
+      <p id="learnInfo" role="status"></p>
+    </div>
 
-    <div class="row actions">
+    <div id="tabView" class="tabs" tabindex="0" aria-label="Tab" hidden></div>
+    <div id="tabEmpty" class="tabs"><p>Lade einen Tab oder schreibe deinen eigenen. Beim Abspielen siehst du die Griffe auf dem Hals.</p></div>
+    <div class="row actions tabs">
+      <button id="tabLoad">Tab laden</button>
+      <button id="tabPlay">Play</button>
+      <label class="pick small"><span class="sr">Geschwindigkeit</span><select id="tabRate"><option value="1">100 %</option><option value="0.75">75 %</option><option value="0.5">50 %</option></select></label>
+      <button id="tabStart" aria-label="Zum Anfang">«</button>
+      <button id="tabPrev" aria-label="Zurück">‹</button>
+      <button id="tabNext" aria-label="Weiter">›</button>
+      <label class="pick small edit"><span class="sr">Länge</span><select id="tabLength"></select></label>
+      <button id="tabRemove" class="edit">Stelle löschen</button>
+      <button id="tabEdit">Bearbeiten</button>
+      <p id="tabHint" role="status"></p>
+    </div>
+
+    <div id="strip" class="jam" aria-label="Töne der Aufnahme" hidden></div>
+
+    <div class="row actions jam">
       <button id="loadAudio" class="main">Audiodatei</button>
       <input type="file" id="audioFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" hidden>
       <button id="input">Eingeben</button>
@@ -46,13 +88,13 @@
       <p id="status" role="status"></p>
     </div>
 
-    <div class="row chords">
+    <div class="row chords jam">
       <label class="pick small type"><span class="sr">Akkordart</span><select id="chordType"></select></label>
       <label class="switch"><input type="checkbox" id="onlyStyle" role="switch"><span>Nur im Stil</span></label>
       <div id="chordList" aria-label="Passende Akkorde"></div>
     </div>
 
-    <div class="legend" id="legend"></div>
+    <div class="legend jam" id="legend"></div>
   </div>
 
   <dialog id="inputDialog" aria-labelledby="inputTitle">
@@ -72,6 +114,26 @@
       <input type="file" id="importFile" hidden>
       <p>Alle Aufnahmen liegen nur auf diesem Gerät. Der Export ist deine Sicherung.</p>
     </footer>
+  </dialog>
+
+  <dialog id="tabsDialog" aria-labelledby="tabsTitle">
+    <header><h2 id="tabsTitle">Tabs</h2><button class="icon" data-close aria-label="Schließen">×</button></header>
+    <div class="fields">
+      <div class="choices">
+        <button data-tabs="new"><b>Selbst schreiben</b><span>Tippe deine Töne auf dem Hals ein.</span></button>
+        <button data-tabs="file"><b>Datei laden</b><span>Guitar Pro, MusicXML oder Text</span></button>
+      </div>
+      <input type="file" id="tabFile" hidden>
+      <h3>Songsterr-Link</h3>
+      <input type="url" id="tabLink" placeholder="https://www.songsterr.com/a/wsa/…" aria-label="Songsterr-Link" autocomplete="off">
+      <div id="tabLinkInfo" hidden></div>
+      <details><summary>Tab als Text einfügen</summary>
+        <textarea id="tabText" rows="7" spellcheck="false" aria-label="Tab als Text" placeholder="e|-----0---|&#10;B|---1-----|&#10;G|-0-------|&#10;D|---------|&#10;A|---------|&#10;E|---------|"></textarea>
+        <p>Text-Tabs enthalten keinen genauen Rhythmus. Tunes schätzt ihn aus den Abständen.</p>
+        <button data-tabs="text">Text übernehmen</button>
+      </details>
+      <div id="tabsList"></div>
+    </div>
   </dialog>
 
   <dialog id="tempoDialog" aria-labelledby="tempoTitle">

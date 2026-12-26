@@ -1,7 +1,7 @@
 import { audioContext, outputLatency } from './context';
 import { playAt, type Voice } from './synth';
 
-export interface PlayEvent { midi: number; start: number; dur: number }
+export interface PlayEvent { midi: number; start: number; dur: number; level?: number }
 export interface PlayHandlers { onTime(t: number): void; onEnd(): void }
 export interface Playback { stop(): void }
 
@@ -46,7 +46,9 @@ export async function playNotes(notes: PlayEvent[], rate: number, h: PlayHandler
   const schedule = (): void => {
     while (next < notes.length && zero + notes[next].start / rate < ctx.currentTime + 0.4) {
       const n = notes[next++];
-      voices.add(playAt(ctx, n.midi, Math.max(zero + n.start / rate, ctx.currentTime), n.dur / rate));
+      const v = playAt(ctx, n.midi, Math.max(zero + n.start / rate, ctx.currentTime), n.dur / rate, n.level);
+      voices.add(v);
+      v.done(() => voices.delete(v));
     }
   };
   const timer = window.setInterval(schedule, 60);

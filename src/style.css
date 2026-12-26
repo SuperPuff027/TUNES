@@ -73,7 +73,8 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 .dot.foreign.played rect { fill: var(--foreign); }
 .view .dot.foreign.same text, .view .dot.foreign.octave text { fill: var(--foreign); }
 .dot.chord circle { fill: var(--chord); }
-.dot.root circle { fill: var(--root); }
+.dot.root circle, .dot.tonic circle { fill: var(--root); }
+.dot.dim { opacity: .28; }
 .withChord .dot.scale { opacity: .45; }
 .withChord .dot.same, .withChord .dot.octave, .withChord .dot.played { opacity: .35; }
 
@@ -202,6 +203,67 @@ dialog footer p { flex-basis: 100%; }
 .pick.type { flex: 0 1 auto; max-width: 150px; }
 @media (orientation: landscape) { .top .pick:has(#scale) { max-width: 210px; } }
 
+/* Startbildschirm und Modi */
+#home { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 6px; padding: 14px max(14px, env(safe-area-inset-left)); }
+#home h1 { margin: 0; font-size: 30px; }
+#home p { margin: 0 0 10px; color: var(--quiet); }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: min(860px, 100%); }
+.modes button { height: auto; min-height: 150px; padding: 16px; white-space: normal; display: grid; gap: 6px; align-content: center; justify-items: center; text-align: center; background: var(--surface); border-radius: 12px; }
+.modes svg { width: 36px; height: 36px; fill: none; stroke: var(--played); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.modes b { font-size: 21px; }
+.modes span { color: var(--quiet); font-size: 14px; }
+#app:not([data-mode="jam"]) .jam, #app:not([data-mode="learn"]) .learn, #app:not([data-mode="tabs"]) .tabs { display: none; }
+#goHome { margin-left: -6px; }
+#app .pick.wide { flex: 1 1 0; }
+#app .pick.learn:not(.wide) { flex: 0 0 auto; }
+/* gleiche Farbe wie der Hauptton auf dem Hals */
+#learnRoot { color: var(--root); font-weight: 600; }
+#learnRoot option { color: var(--ink); font-weight: 400; }
+@media (max-width: 899px) and (orientation: landscape) {
+  .pick.learn > span { display: none; }
+}
+.chips { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.chips button { flex: none; height: 38px; font-size: 14px; }
+.chips small { margin-left: 6px; color: var(--quiet); }
+.chips button[aria-pressed="true"], .actions button.on { background: var(--played); border-color: var(--played); color: var(--on-light); font-weight: 600; }
+.chips button[aria-pressed="true"] small { color: inherit; }
+#learnInfo, #tabHint { margin: 0; flex: 1; min-width: 0; font-size: 14px; }
+[data-mode="learn"] #panel { animation: fly .2s ease-out; }
+@keyframes fly { from { transform: translateX(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { [data-mode="learn"] #panel { animation: none; } }
+#tabTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabName, #tabBpm { height: 40px; border: 0; border-radius: 8px; background: var(--surface); padding: 0 10px; min-width: 0; }
+#tabName { flex: 0 1 220px; }
+#tabBpm { width: 72px; background: transparent; }
+#tabView { flex: none; position: relative; overflow-x: auto; overflow-y: hidden; background: var(--surface); border-radius: 6px; cursor: pointer; scrollbar-width: none; box-sizing: content-box; }
+#tabView > div { position: relative; }
+#tabView .line { stroke: var(--line); }
+#tabView .bar { stroke: var(--quiet); }
+#tabView .cursor { fill: var(--played); }
+#tabView .under { fill: var(--surface); }
+#tabView .under.on { fill: var(--played); }
+#tabView text { font-size: 13px; font-weight: 600; text-anchor: middle; dominant-baseline: central; fill: var(--ink); }
+#tabView text.on { fill: var(--on-light); }
+#tabView text.num { font-size: 10px; font-weight: 400; text-anchor: start; fill: var(--quiet); }
+#tabView text.num.mid { text-anchor: middle; }
+#tabEmpty { flex: none; padding: 10px 12px; background: var(--surface); border-radius: 6px; color: var(--quiet); font-size: 14px; }
+#tabEmpty p { margin: 0; }
+#tabLink, #tabText { width: 100%; border: 0; border-radius: 8px; background: var(--raised); color: var(--ink); padding: 10px; font-size: 16px; }
+#tabText { font: 13px/1.3 ui-monospace, Consolas, monospace; margin: 8px 0; resize: vertical; }
+#tabLinkInfo ol { margin: 6px 0 10px; padding-left: 20px; color: var(--quiet); font-size: 14px; }
+a.button { display: inline-flex; align-items: center; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; }
+summary { cursor: pointer; min-height: 32px; }
+@media (orientation: portrait) {
+  .modes { grid-template-columns: 1fr; width: min(420px, 100%); }
+  .modes button { min-height: 120px; }
+  #app .pick.wide { flex: 1 1 50%; }
+  #app .pick.learn:not(.wide) { order: 1; flex: 1 1 40%; }
+  .actions.tabs { gap: 6px; }
+  .actions.tabs button { padding: 0 11px; }
+  #learnInfo, #tabHint { flex: 1 1 100%; }
+  #tabTitle { flex: 1 1 50%; }
+}
+
 /*
  * Computer: schlanker, ganzer Hals oben, darunter links Bedienung und Akkorde, rechts das Fenster.
  * Dieselbe Bedingung steht in ui/board.ts. Handys sind quer nie so hoch, für sie ändert sich nichts.
@@ -217,6 +279,7 @@ dialog footer p { flex-basis: 100%; }
   #board { grid-area: board; height: clamp(190px, 33vh, 270px); touch-action: auto; }
   #strip { grid-area: strip; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .row.actions { grid-area: actions; }
+  #learnShapes, #tabView, #tabEmpty { grid-area: strip; }
   .row.chords { grid-area: chords; align-items: flex-start; flex-wrap: wrap; align-content: flex-start; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .legend { grid-area: legend; }
   .legend.all { grid-area: auto; }
@@ -230,6 +293,8 @@ dialog footer p { flex-basis: 100%; }
   .step > div { flex-wrap: wrap; overflow: visible; }
   .pick.type { max-width: 260px; }
   .top .pick:has(#scale) { max-width: 340px; }
+  #app .top .pick.wide { max-width: 480px; }
+  #learnShapes { flex-wrap: wrap; }
 }
 @media (min-width: 900px) and (min-height: 540px) and (hover: hover) {
   button:not(:disabled, [aria-pressed="true"], .on):hover { background: var(--raised); }

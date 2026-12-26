@@ -12,6 +12,7 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "devDependencies": {
+    "@coderline/alphatab": "^1.9.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

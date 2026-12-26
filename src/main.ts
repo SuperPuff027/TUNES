@@ -4,29 +4,34 @@ import { readAudioFile } from './audio/file';
 import { playNotes, playRecording, type Playback } from './audio/player';
 import { playNote, strum } from './audio/synth';
 import type { DetectorConfig } from './audio/tracker';
-import { CHORD_TYPES, chordKey, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
+import { ALL_CHORDS, CHORD_TYPES, chordKey, inScale, chordTones, chordsContaining, chordsWithTone, nextChords, recognizeChord, type Chord } from './music/chords';
 import { choosePosition, togglePosition, type BoardView, type Position } from './music/fretboard';
 import { simpleGrips, withSimpleGrips, type Grip } from './music/grips';
 import { fittingChords, impliedRoot, pickVaried } from './music/harmony';
 import { MOODS, effect, mood } from './music/moods';
-import { TUNINGS, localName, mod12, tuningById } from './music/notes';
-import { NO_STYLE, SCALES, STYLES, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
+import { LEARN_GROUPS } from './data/learnScales';
+import { TabsMode } from './modes/tabs';
+import { TUNINGS, localName, mod12, parseIntervals, tuningById } from './music/notes';
+import { scaleShapes, type ScaleShape } from './music/shapes';
+import { NO_STYLE, SCALES, STYLES, buildScale, isForeign, makeScale, scaleFor, styleById, suggestRoots, type Scale } from './music/scales';
 import { isIOS, isInstalled } from './platform';
 import { SNAPS, quantize, type Snap, type Take, type TakeNote } from './music/take';
 import { voicingsByPosition, type Voicing } from './music/voicings';
 import { buildBackup, parseBackup } from './storage/backup';
 import { deleteTake, listTakes, loadAudio, saveTake } from './storage/db';
 import { Board, legendHtml } from './ui/board';
+import { $, esc, options } from './ui/dom';
 import { loadSettings, storeSettings, type Settings } from './ui/settings';
 import { shapeSvg } from './ui/shape';
 
-const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 type Mode = 'idle' | 'chord' | 'seq';
-type Panel = 'none' | 'take' | 'chordMode' | 'seq' | 'chord';
+type Panel = 'none' | 'take' | 'chordMode' | 'seq' | 'chord' | 'scaleChords';
+type AppMode = 'home' | 'jam' | 'learn' | 'tabs';
+
+let app: AppMode = 'home';
 
 const set: Settings = loadSettings();
 const s = {
@@ -50,12 +55,16 @@ const s = {
   group: 0,
   variant: 0,
   message: '',
+  /** Learn: gewählte Position, -1 = ganzer Hals. */
+  shape: -1,
+  /** Learn: Töne, die „Anhören“ gerade spielt. */
+  run: [] as (Position & { midi: number })[],
 };
 /** Tonaufnahme der offenen Aufnahme, vorab geladen: Safari erlaubt Ton nur unmittelbar nach dem Tippen. */
 let audio: { id: string; blob: Blob | undefined } | null = null;
 let scale: Scale = scaleFor(set.style, set.root, set.scale);
 
-const tuning = (): number[] => tuningById(set.tuning).midi;
+const tuning = (): number[] => (app === 'tabs' ? tabs.tuning() : tuningById(app === 'learn' ? set.learnTuning : set.tuning).midi);
 const label = (pc: number): string => localName(scale.names[pc], set.naming);
 const chordName = (c: Chord): string => label(c.root) + c.type.suffix;
 /** Auswahlfeld mit Akkordname und Stimmung, bei Folgeakkorden auch mit der Wirkung des Wechsels. */
@@ -69,12 +78,22 @@ const stringName = (i: number): string => {
 
 // ---------- Anzeige ----------
 
+const tabs = new TabsMode({
+  toast: (...a) => toast(...a), report: (what) => report(what), render: () => render(), rate: () => set.rate,
+  show: (notes) => {
+    const high = notes.filter((n) => n.fret > 12).length;
+    const low = notes.filter((n) => n.fret < 12).length;
+    if (high || low) s.view = high > low ? 1 : 0;
+  },
+});
 const board = new Board($('board'), tapBoard, (v) => { s.view = v; render(); });
 
 /** Die eingegebene Tonfolge oder ein daraus geöffneter Akkord ist zu sehen. */
 const seqOpen = (): boolean => s.panel === 'seq' || (s.panel === 'chord' && s.back === 'seq');
 
 function playedPositions(): Position[] {
+  if (app === 'tabs') return tabs.played();
+  if (app === 'learn') return s.playing ? s.run.slice(s.playIndex, s.playIndex + 1) : s.selected ? [s.selected] : [];
   if (seqOpen()) return s.mode === 'seq' || !s.seq[s.step] ? s.seq : [s.seq[s.step]];
   if (s.mode === 'chord' || s.panel === 'chordMode' || (s.panel === 'chord' && s.back === 'chordMode')) return s.chordNotes;
   if (s.playing) return s.take?.notes[s.playIndex] ? [s.take.notes[s.playIndex]] : [];
@@ -88,15 +107,23 @@ function show(p: Position): void {
 }
 
 function render(): void {
-  scale = scaleFor(set.style, set.root, set.scale);
+  if (app === 'home') return;
+  scale = app === 'learn' ? buildScale(set.learnRoot, learnDef()) : scaleFor(app === 'tabs' ? NO_STYLE : set.style, set.root, set.scale);
+  const shape = app === 'learn' ? shapes()[s.shape] : undefined;
   const played = playedPositions();
   board.render({
-    tuning: tuning(), frets: set.frets, scale, label, mirror: set.lefty, lowOnTop: set.lowOnTop, view: s.view,
-    played, echo: played.length === 1 && s.mode !== 'chord' && s.mode !== 'seq' && s.panel !== 'chordMode',
+    tuning: tuning(), frets: app === 'tabs' ? 24 : set.frets, scale, label, mirror: set.lefty, lowOnTop: set.lowOnTop, view: s.view,
+    played, echo: app !== 'tabs' && !(app === 'learn' && s.playing) && played.length === 1 && s.mode !== 'chord' && s.mode !== 'seq' && s.panel !== 'chordMode',
     voicing: s.panel === 'chord' ? s.groups[s.group]?.[s.variant] ?? null : null,
     chordRoot: s.chord?.root ?? -1,
+    tonic: app === 'learn' ? set.learnRoot : undefined,
+    // Zwölf Bünde höher liegt dasselbe Griffbild noch einmal
+    shape: shape ? new Set(shape.notes.flatMap((n) => [`${n.string}:${n.fret}`, `${n.string}:${n.fret + 12}`])) : null,
+    hints: app === 'tabs' ? tabs.upcoming() : undefined,
   });
   renderControls();
+  if (app === 'tabs') { $('panel').hidden = true; tabs.render(); return; }
+  if (app === 'learn') { renderLearn(); renderPanel(); return; }
   renderStrip();
   renderChords();
   renderPanel();
@@ -104,12 +131,6 @@ function render(): void {
 
 /** Erst die Wirkung, dahinter klein gehalten der Fachname für alle, die ihn kennen. */
 const plain = (moodText: string, name: string): string => `${moodText[0].toUpperCase()}${moodText.slice(1)} (${name})`;
-
-function options(el: HTMLSelectElement, list: { value: string; text: string }[], value: string): void {
-  const html = list.map((o) => `<option value="${o.value}">${esc(o.text)}</option>`).join('');
-  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
-  el.value = value;
-}
 
 function renderControls(): void {
   const style = styleById(set.style);
@@ -123,7 +144,7 @@ function renderControls(): void {
   options($('snap'), SNAPS.map((x) => ({ value: x.id, text: x.name })), set.snap);
   $<HTMLSelectElement>('tuning').disabled = locked;
   $<HTMLSelectElement>('frets').disabled = locked;
-  $<HTMLSelectElement>('rate').value = String(set.rate);
+  for (const id of ['rate', 'tabRate']) $<HTMLSelectElement>(id).value = String(set.rate);
   $<HTMLSelectElement>('naming').value = set.naming;
   $<HTMLSelectElement>('frets').value = String(set.frets);
   $<HTMLSelectElement>('sensitivity').value = set.sensitivity;
@@ -195,7 +216,8 @@ function renderPanel(): void {
   const el = $('panel');
   el.hidden = s.panel === 'none';
   if (document.activeElement?.id === 'takeName' && s.panel === 'take') return; // beim Tippen nicht neu aufbauen
-  if (s.panel === 'chord' && s.chord) el.innerHTML = chordPanel(s.chord);
+  if (s.panel === 'scaleChords') el.innerHTML = scaleChordsPanel();
+  else if (s.panel === 'chord' && s.chord) el.innerHTML = chordPanel(s.chord);
   else if (s.panel === 'chordMode') el.innerHTML = chordModePanel();
   else if (s.panel === 'seq') {
     el.innerHTML = seqPanel();
@@ -218,6 +240,75 @@ function chordPanel(c: Chord): string {
     <nav><button data-do="prev" aria-label="Vorige Lage" ${s.group ? '' : 'disabled'}>‹</button>
     <button class="mid" data-do="variant" ${group && group.length > 1 ? '' : 'disabled'}>${v?.position ? `Ab Bund ${v.position}` : 'Leere Saiten'} · Griff ${s.variant + 1}/${group?.length ?? 0}</button>
     <button data-do="next" aria-label="Nächste Lage" ${s.group < s.groups.length - 1 ? '' : 'disabled'}>›</button></nav>`;
+}
+
+// ---------- Learn ----------
+
+const LEARN = new Map(LEARN_GROUPS.flatMap((g) => g.scales).map((x) => [x.id, x]));
+const learnDef = () => {
+  const x = LEARN.get(set.learnScale)!;
+  return { id: x.id, name: x.name, mood: x.mood, intervals: parseIntervals(x.intervals) };
+};
+const shapes = (): ScaleShape[] => scaleShapes(set.learnRoot, learnDef().intervals.map((i) => i.semitones), tuning(), set.frets);
+
+function renderLearn(): void {
+  const def = LEARN.get(set.learnScale)!;
+  options($('learnScale'), LEARN_GROUPS.flatMap((g) => g.scales.map((x) => ({ value: x.id, text: x.name === x.english ? x.name : `${x.name} (${x.english})`, group: g.name }))), set.learnScale);
+  options($('learnRoot'), Array.from({ length: 12 }, (_, r) => ({ value: String(r), text: localName(buildScale(r, learnDef()).tones[0], set.naming) })), String(set.learnRoot));
+  options($('learnTuning'), TUNINGS.map((t) => ({ value: t.id, text: t.name })), set.learnTuning);
+  $('learnShapes').innerHTML = [`<button data-shape="-1" aria-pressed="${s.shape < 0}">Ganzer Hals</button>`,
+    ...shapes().map((x, i) => `<button data-shape="${i}" aria-pressed="${s.shape === i}">Position ${i + 1}<small>Bund ${x.from}–${x.to}${x.to + 12 <= set.frets ? `, ${x.from + 12}–${x.to + 12}` : ''}</small></button>`)].join('');
+  const listen = $('learnListen');
+  listen.textContent = s.playing ? 'Stopp' : 'Anhören';
+  listen.classList.toggle('on', !!s.playing);
+  const chords = $('learnChords');
+  chords.setAttribute('aria-expanded', String(s.panel !== 'none'));
+  chords.classList.toggle('on', s.panel !== 'none');
+  const p = s.selected && !s.playing ? s.selected : null;
+  $('learnInfo').textContent = p ? statusText().replace('zum Stil', 'zur Tonleiter')
+    : `${def.mood[0].toUpperCase()}${def.mood.slice(1)}. Töne: ${scale.tones.map((t) => localName(t, set.naming)).join(' ')}`;
+}
+
+/** Alle Akkorde, die nur aus Tönen der Tonleiter bestehen, nach Tonleiterton geordnet. */
+function scaleChordsPanel(): string {
+  const fitting = ALL_CHORDS.filter((c) => inScale(c, scale));
+  const rows = scale.def.intervals.map((i) => mod12(set.learnRoot + i.semitones))
+    .map((pc) => chordRow(`Auf ${label(pc)}:`, fitting.filter((c) => c.root === pc).map((c) => chordButton(c)))).join('');
+  return `<header><h2>Passende Akkorde<small>${plural(fitting.length, 'Akkord', 'Akkorde')} aus den Tönen dieser Tonleiter</small></h2>${closeButton}</header>${rows || '<p>Aus diesen Tönen lässt sich keiner der bekannten Akkorde bauen.</p>'}`;
+}
+
+/** Spielt die Position (oder die erste) einmal hinauf und wieder hinunter. */
+async function listenScale(): Promise<void> {
+  const up = [...(shapes()[Math.max(0, s.shape)]?.notes ?? [])].sort((a, b) => a.midi - b.midi);
+  s.run = [...up, ...up.slice(0, -1).reverse()];
+  s.selected = null;
+  s.playIndex = -1;
+  s.busy = true;
+  try {
+    s.playing = await playNotes(s.run.map((n, i) => ({ midi: n.midi, start: i * 0.3, dur: 0.3 })), 1, {
+      onTime: (t) => {
+        const i = Math.min(s.run.length - 1, Math.floor(t / 0.3));
+        if (i === s.playIndex || i < 0) return;
+        s.playIndex = i;
+        show(s.run[i]);
+        render();
+      },
+      onEnd: () => { s.playing = null; s.playIndex = -1; render(); },
+    });
+  } catch (e) {
+    report('Die Tonleiter lässt sich nicht abspielen.')(e);
+  }
+  s.busy = false;
+  render();
+}
+
+function pickShape(i: number): void {
+  stopPlayback();
+  s.shape = i;
+  s.selected = null;
+  const x = shapes()[i];
+  if (x) s.view = (x.from + x.to) / 2 > 12 ? 1 : 0;
+  render();
 }
 
 const chordRow = (title: string, buttons: string[]): string => (buttons.length ? `<p>${title}</p><div class="chordGrid">${buttons.join('')}</div>` : '');
@@ -336,7 +427,16 @@ $('inputDialog').addEventListener('click', (e) => {
 function tapBoard(p: Position): void {
   if (s.busy) return;
   const midi = midiAt(p);
+  if (app === 'tabs' && !tabs.tap(p)) return;
   playNote(midi).catch(report('Der Ton lässt sich nicht abspielen.'));
+  if (app === 'tabs') return;
+  if (app === 'learn') {
+    stopPlayback();
+    if (s.panel === 'chord') { s.panel = s.back; s.back = 'none'; }
+    s.selected = p;
+    render();
+    return;
+  }
 
   if (s.mode === 'seq') {
     s.seq.push({ ...p, midi });
@@ -374,15 +474,16 @@ function openChord(key: string): void {
   const type = CHORD_TYPES.find((t) => t.id === typeId)!;
   const chord: Chord = { root: Number(root), type, pcs: type.intervals.map((i) => mod12(Number(root) + i.semitones)) };
   finishInput();
-  if (s.panel !== 'chord') s.back = s.panel === 'chordMode' || s.panel === 'seq' ? s.panel : 'none';
+  if (s.panel !== 'chord') s.back = ['chordMode', 'seq', 'scaleChords'].includes(s.panel) ? s.panel : 'none';
   s.chord = chord;
   s.grips = simpleGrips(chord, tuning(), set.frets);
   s.groups = withSimpleGrips(voicingsByPosition(chord, tuning(), set.frets), s.grips);
   s.variant = 0;
   // Mit einem einfachen Griff beginnen: offen, sonst Barré nahe der Hand
-  const near = s.back === 'chordMode' ? Math.min(...s.chordNotes.map((n) => n.fret).filter((f) => f > 0), 99) % 99 : s.back === 'seq' ? s.seq[s.step]?.fret ?? 0 : s.selected?.fret ?? 0;
+  const position = app === 'learn' ? shapes()[s.shape] : undefined;
+  const near = position ? position.from : s.back === 'chordMode' ? Math.min(...s.chordNotes.map((n) => n.fret).filter((f) => f > 0), 99) % 99 : s.back === 'seq' ? s.seq[s.step]?.fret ?? 0 : s.selected?.fret ?? 0;
   s.group = s.groups.reduce((best, g, i) => (Math.abs(g[0].position - near) < Math.abs(s.groups[best][0].position - near) ? i : best), 0);
-  const easy = s.grips.find((g) => g.name === 'Offen') ?? [...s.grips].sort((a, b) => Math.abs(a.position - near) - Math.abs(b.position - near))[0];
+  const easy = (position ? undefined : s.grips.find((g) => g.name === 'Offen')) ?? [...s.grips].sort((a, b) => Math.abs(a.position - near) - Math.abs(b.position - near))[0];
   if (easy) selectGrip(easy);
   s.panel = 'chord';
   showVoicing();
@@ -459,7 +560,7 @@ function detectorConfig(): DetectorConfig {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopPlayback();
+  if (document.hidden) { stopPlayback(); tabs.stop(); }
 });
 
 $('loadAudio').addEventListener('click', () => $('audioFile').click());
@@ -711,7 +812,52 @@ onChange('scale', (v) => { set.scale = v; storeStyle(); });
 onChange('chordType', (v) => { set.chordType = v; storeSettings(set); render(); });
 onChange('naming', (v) => { set.naming = v as Settings['naming']; storeSettings(set); render(); });
 onChange('sensitivity', (v) => { set.sensitivity = v as Settings['sensitivity']; storeSettings(set); });
-onChange('rate', (v) => { set.rate = Number(v); storeSettings(set); stopPlayback(); });
+for (const id of ['rate', 'tabRate']) onChange(id, (v) => { set.rate = Number(v); storeSettings(set); stopPlayback(); tabs.stop(); });
+
+function changeLearn(patch: Partial<Settings>): void {
+  stopPlayback();
+  Object.assign(set, patch);
+  storeSettings(set);
+  Object.assign(s, { selected: null, panel: s.panel === 'none' ? 'none' : 'scaleChords', back: 'none' });
+  if (s.shape >= shapes().length) s.shape = -1;
+  if (s.shape >= 0) pickShape(s.shape); else render();
+}
+onChange('learnScale', (v) => changeLearn({ learnScale: v }));
+onChange('learnRoot', (v) => changeLearn({ learnRoot: Number(v) }));
+onChange('learnTuning', (v) => changeLearn({ learnTuning: v }));
+$('learnShapes').addEventListener('click', (e) => {
+  const i = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
+  if (i !== undefined && !s.busy) pickShape(Number(i));
+});
+$('learnListen').addEventListener('click', () => { if (s.playing) stopPlayback(); else if (!s.busy) void listenScale(); });
+$('learnChords').addEventListener('click', () => { s.panel = s.panel === 'none' ? 'scaleChords' : 'none'; s.back = 'none'; render(); $('panel').scrollTop = 0; });
+
+// ---------- Modi ----------
+
+/** Was Jam gerade zeigt, bleibt beim Wechsel erhalten. */
+let jam: Partial<typeof s> = {};
+
+function setApp(next: AppMode): void {
+  stopPlayback();
+  tabs.leave();
+  if (app === 'jam') {
+    finishInput();
+    const { panel, back, selected, chord, groups, grips, group, variant, view, noteIndex } = s;
+    jam = { panel, back, selected, chord, groups, grips, group, variant, view, noteIndex };
+  }
+  app = next;
+  $('home').hidden = next !== 'home';
+  $('app').hidden = next === 'home';
+  $('app').dataset.mode = next;
+  Object.assign(s, { panel: 'none', back: 'none', selected: null, chord: null, view: 0 }, next === 'jam' ? jam : {});
+  if (s.panel === 'take' && !s.take) s.panel = 'none';
+  if (next === 'tabs') tabs.enter(); else render();
+}
+$('home').addEventListener('click', (e) => {
+  const go = (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go;
+  if (go) setApp(go as AppMode);
+});
+$('goHome').addEventListener('click', () => { if (!s.busy) setApp('home'); });
 for (const id of ['onlyStyle', 'lefty', 'lowOnTop'] as const) onChange(id, (_, el) => { set[id] = el.checked; storeSettings(set); render(); });
 
 function changeInstrument(patch: Partial<Settings>): void {
@@ -734,7 +880,7 @@ function changeTempo(patch: { bpm?: number; snap?: Snap }): void {
 onChange('bpm', (v) => changeTempo({ bpm: Math.max(30, Math.min(300, Math.round(Number(v)) || 100)) }));
 onChange('snap', (v) => changeTempo({ snap: v as Snap }));
 
-for (const [button, dialog] of [['', 'inputDialog'], ['openTakes', 'takesDialog'], ['openTempo', 'tempoDialog'], ['openSettings', 'settingsDialog']]) {
+for (const [button, dialog] of [['', 'inputDialog'], ['openTakes', 'takesDialog'], ['openTempo', 'tempoDialog'], ['', 'tabsDialog'], ['openSettings', 'settingsDialog']]) {
   if (button) $(button).addEventListener('click', () => {
     if (dialog === 'takesDialog') showTakes().catch(report('Der Speicher ist nicht erreichbar.'));
     $<HTMLDialogElement>(dialog).showModal();
@@ -772,6 +918,7 @@ async function setupOffline(): Promise<void> {
   });
 }
 
+if (!LEARN.has(set.learnScale)) set.learnScale = 'minorPentatonic';
 $('legend').innerHTML = $('legend2').innerHTML = legendHtml();
 if (!SCALES[set.scale]) Object.assign(set, { style: STYLES[0].id, scale: STYLES[0].default });
 render();

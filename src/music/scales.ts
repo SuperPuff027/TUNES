@@ -12,8 +12,8 @@ export const styleById = (id: string): StyleDef => STYLES.find((s) => s.id === i
 
 export interface Scale { root: number; def: ScaleDef; pcs: Set<number>; tones: string[]; names: string[] }
 
-export function makeScale(root: number, scaleId: string): Scale {
-  const def = SCALES[scaleId];
+export const makeScale = (root: number, scaleId: string): Scale => buildScale(root, SCALES[scaleId]);
+export function buildScale(root: number, def: ScaleDef): Scale {
   const tones = spell(root, def.intervals);
   return { root, def, tones, names: pcNames(tones), pcs: new Set(def.intervals.map((i) => mod12(root + i.semitones))) };
 }

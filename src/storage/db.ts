@@ -4,12 +4,18 @@ let opening: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open('tunes', 1);
+    const req = indexedDB.open('tunes', 2);
     req.onupgradeneeded = () => {
-      req.result.createObjectStore('takes', { keyPath: 'id' });
-      req.result.createObjectStore('audio');
+      const have = req.result.objectStoreNames;
+      if (!have.contains('takes')) req.result.createObjectStore('takes', { keyPath: 'id' });
+      if (!have.contains('audio')) req.result.createObjectStore('audio');
+      if (!have.contains('tabs')) req.result.createObjectStore('tabs', { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // Eine neuere Version in einem anderen Fenster soll nicht auf dieses warten müssen
+      req.result.onversionchange = () => { req.result.close(); opening = null; };
+      resolve(req.result);
+    };
     req.onerror = () => { opening = null; reject(req.error); };
   });
   return opening;
@@ -23,6 +29,16 @@ async function run<T>(mode: IDBTransactionMode, work: (takes: IDBObjectStore, au
     tx.oncomplete = () => resolve(req ? req.result : undefined);
     tx.onabort = () => reject(tx.error);
     tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function request<T>(store: 'tabs', mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest): Promise<T | undefined> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, mode);
+    const req = work(tx.objectStore(store));
+    tx.oncomplete = () => resolve(req.result as T);
+    tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
 
