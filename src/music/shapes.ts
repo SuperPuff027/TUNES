@@ -17,7 +17,7 @@ export function scaleShapes(root: number, intervals: number[], tuning: number[],
   const dropped = tuning[1] - tuning[0] > 5;
   if (dropped) base[0] = tuning[1] - 5;
 
-  return steps.map((step) => {
+  const all = steps.map((step) => {
     const notes = walk(base, has, mod12(root + step - base[0]));
     const from = Math.min(...notes.map((n) => n.fret));
     const to = Math.max(...notes.map((n) => n.fret));
@@ -28,6 +28,9 @@ export function scaleShapes(root: number, intervals: number[], tuning: number[],
     for (let fret = from; tuning[0] + fret < next; fret++) if (has.has(mod12(tuning[0] + fret))) low.push({ string: 0, fret, midi: tuning[0] + fret });
     return { from, to: Math.max(to, ...low.map((n) => n.fret)), notes: [...low, ...rest].filter((n) => n.fret <= frets) };
   });
+  // Bei Halbtonschritten steckt manches Bild vollständig in seinem Nachbarn und wäre doppelt
+  const spots = all.map((s) => new Set(s.notes.map((n) => n.string * 100 + n.fret)));
+  return all.filter((_, i) => !spots.some((other, j) => (other.size > spots[i].size || (other.size === spots[i].size && j < i)) && [...spots[i]].every((x) => other.has(x))));
 }
 
 function walk(tuning: number[], has: Set<number>, start: number): (Position & { midi: number })[] {

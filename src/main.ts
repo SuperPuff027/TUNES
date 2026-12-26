@@ -9,6 +9,7 @@ import { choosePosition, togglePosition, type BoardView, type Position } from '.
 import { simpleGrips, withSimpleGrips, type Grip } from './music/grips';
 import { fittingChords, impliedRoot, pickVaried } from './music/harmony';
 import { MOODS, effect, mood } from './music/moods';
+import { GENRES } from './data/genres';
 import { LEARN_GROUPS } from './data/learnScales';
 import { TabsMode } from './modes/tabs';
 import { TUNINGS, localName, mod12, parseIntervals, tuningById } from './music/notes';
@@ -253,7 +254,10 @@ const shapes = (): ScaleShape[] => scaleShapes(set.learnRoot, learnDef().interva
 
 function renderLearn(): void {
   const def = LEARN.get(set.learnScale)!;
-  options($('learnScale'), LEARN_GROUPS.flatMap((g) => g.scales.map((x) => ({ value: x.id, text: x.name === x.english ? x.name : `${x.name} (${x.english})`, group: g.name }))), set.learnScale);
+  const genre = GENRES.find((g) => g.id === set.learnGenre);
+  const groups = genre ? [{ name: `Passt zu ${genre.name}`, scales: genre.scales.map((id) => LEARN.get(id)!) }] : LEARN_GROUPS;
+  options($('learnGenre'), [{ value: '', text: 'Alle Richtungen' }, ...GENRES.map((g) => ({ value: g.id, text: g.name, group: g.group }))], set.learnGenre);
+  options($('learnScale'), groups.flatMap((g) => g.scales.map((x) => ({ value: x.id, text: x.name === x.english ? x.name : `${x.name} (${x.english})`, group: g.name }))), set.learnScale);
   options($('learnRoot'), Array.from({ length: 12 }, (_, r) => ({ value: String(r), text: localName(buildScale(r, learnDef()).tones[0], set.naming) })), String(set.learnRoot));
   options($('learnTuning'), TUNINGS.map((t) => ({ value: t.id, text: t.name })), set.learnTuning);
   $('learnShapes').innerHTML = [`<button data-shape="-1" aria-pressed="${s.shape < 0}">Ganzer Hals</button>`,
@@ -266,7 +270,13 @@ function renderLearn(): void {
   chords.classList.toggle('on', s.panel !== 'none');
   const p = s.selected && !s.playing ? s.selected : null;
   $('learnInfo').textContent = p ? statusText().replace('zum Stil', 'zur Tonleiter')
-    : `${def.mood[0].toUpperCase()}${def.mood.slice(1)}. Töne: ${scale.tones.map((t) => localName(t, set.naming)).join(' ')}`;
+    : `${def.mood[0].toUpperCase()}${def.mood.slice(1)}. Töne: ${scale.tones.map((t) => localName(t, set.naming)).join(' ')}. ${genre ? `Tipp: ${genre.tip}.` : suits(set.learnScale)}`;
+}
+
+/** Bis zu drei Musikrichtungen, bei denen die Tonleiter am weitesten vorn steht. */
+function suits(id: string): string {
+  const list = GENRES.filter((g) => g.scales.includes(id)).sort((a, b) => a.scales.indexOf(id) - b.scales.indexOf(id)).slice(0, 3);
+  return list.length ? `Passt zu ${list.map((g) => g.name).join(', ')}.` : '';
 }
 
 /** Alle Akkorde, die nur aus Tönen der Tonleiter bestehen, nach Tonleiterton geordnet. */
@@ -823,6 +833,11 @@ function changeLearn(patch: Partial<Settings>): void {
   if (s.shape >= 0) pickShape(s.shape); else render();
 }
 onChange('learnScale', (v) => changeLearn({ learnScale: v }));
+onChange('learnGenre', (v) => {
+  const first = GENRES.find((g) => g.id === v)?.scales[0];
+  if (first) s.shape = -1;
+  changeLearn({ learnGenre: v, ...(first ? { learnScale: first } : {}) });
+});
 onChange('learnRoot', (v) => changeLearn({ learnRoot: Number(v) }));
 onChange('learnTuning', (v) => changeLearn({ learnTuning: v }));
 $('learnShapes').addEventListener('click', (e) => {
@@ -918,6 +933,7 @@ async function setupOffline(): Promise<void> {
   });
 }
 
+if (!GENRES.some((g) => g.id === set.learnGenre && g.scales.includes(set.learnScale))) set.learnGenre = '';
 if (!LEARN.has(set.learnScale)) set.learnScale = 'minorPentatonic';
 $('legend').innerHTML = $('legend2').innerHTML = legendHtml();
 if (!SCALES[set.scale]) Object.assign(set, { style: STYLES[0].id, scale: STYLES[0].default });

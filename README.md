@@ -7,8 +7,8 @@ Am Computer (Fenster ab 900 × 540 Pixel, quer) zeigt sie den ganzen Hals auf ei
 Beim Start wählt man einen von drei Modi:
 
 - **Jam:** Töne, Akkorde und Tonfolgen eingeben oder eine Audiodatei laden und passende Akkorde finden.
-- **Learn:** 83 Tonleitern auf dem ganzen Hals oder Position für Position, in jeder Stimmung, mit den passenden Akkorden.
-- **Tabs:** Guitar-Pro- und MusicXML-Dateien oder Text-Tabs laden, eigene Tabs schreiben, abspielen und die Griffe mitlesen. Ein Songsterr-Link führt zum Lied; die Noten kommen über den offiziellen Export von Songsterr Plus in die App. Tabs sind nicht Teil der Sicherung der Aufnahmen.
+- **Learn:** 83 Tonleitern auf dem ganzen Hals oder Position für Position, in jeder Stimmung, mit den passenden Akkorden. Auf Wunsch nur die Tonleitern, die zu einer Musikrichtung passen (Doom, Psychedelic Rock, Jazz …).
+- **Tabs:** PDF-, Guitar-Pro- und MusicXML-Dateien oder Text-Tabs laden, eigene Tabs schreiben, abspielen und die Griffe mitlesen. PDFs brauchen echte Tab-Linien oder Text-Tabs, Scans gehen nicht; der Rhythmus wird aus den Abständen geschätzt. Ein Songsterr-Link führt zum Lied; die Noten kommen über den offiziellen Export von Songsterr Plus in die App. Tabs sind nicht Teil der Sicherung der Aufnahmen.
 
 ## Entwickeln
 
@@ -34,7 +34,8 @@ Offline-Betrieb und Installation funktionieren nur über HTTPS oder `localhost`.
 | --- | --- |
 | `src/data/styles.json` | Stile und Skalen; neue Einträge brauchen keine Codeänderung |
 | `src/data/learnScales.ts` | Tonleitern für Learn |
-| `src/modes/tabs.ts`, `src/tabs-import.ts` | Modus Tabs und das Lesen von Dateien |
+| `src/data/genres.ts` | Musikrichtungen und ihre Tonleitern |
+| `src/modes/tabs.ts`, `src/tabs-import.ts`, `src/pdf-import.ts`, `src/music/pdftab.ts` | Modus Tabs und das Lesen von Dateien |
 | `src/music/` | Noten, Skalen, Akkorde, Griffberechnung, Einrasten |
 | `src/audio/` | Tonerkennung (McLeod) für Audiodateien, Wiedergabe |
 | `src/storage/` | IndexedDB, Export und Import als ZIP |
@@ -52,3 +53,5 @@ Die Tests nutzen künstliche Gitarrensignale. Mit echter Gitarre zu prüfen:
 ## Fremde Bausteine
 
 Das Lesen von Guitar Pro und MusicXML übernimmt [alphaTab](https://github.com/CoderLine/alphaTab) (Lizenz MPL-2.0, unverändert eingebunden).
+
+PDFs öffnet [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0, unverändert eingebunden).

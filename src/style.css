@@ -214,8 +214,8 @@ dialog footer p { flex-basis: 100%; }
 .modes span { color: var(--quiet); font-size: 14px; }
 #app:not([data-mode="jam"]) .jam, #app:not([data-mode="learn"]) .learn, #app:not([data-mode="tabs"]) .tabs { display: none; }
 #goHome { margin-left: -6px; }
-#app .pick.wide { flex: 1 1 0; }
-#app .pick.learn:not(.wide) { flex: 0 0 auto; }
+#app .pick.wide, #app .pick.genre { flex: 1 1 0; }
+#app .pick.learn:not(.wide, .genre) { flex: 0 0 auto; }
 /* gleiche Farbe wie der Hauptton auf dem Hals */
 #learnRoot { color: var(--root); font-weight: 600; }
 #learnRoot option { color: var(--ink); font-weight: 400; }
@@ -256,8 +256,9 @@ summary { cursor: pointer; min-height: 32px; }
 @media (orientation: portrait) {
   .modes { grid-template-columns: 1fr; width: min(420px, 100%); }
   .modes button { min-height: 120px; }
-  #app .pick.wide { flex: 1 1 50%; }
-  #app .pick.learn:not(.wide) { order: 1; flex: 1 1 40%; }
+  #app .pick.genre { flex: 1 1 50%; }
+  #app .pick.wide { order: 1; flex: 1 1 100%; }
+  #app .pick.learn:not(.wide, .genre) { order: 2; flex: 1 1 40%; }
   .actions.tabs { gap: 6px; }
   .actions.tabs button { padding: 0 11px; }
   #learnInfo, #tabHint { flex: 1 1 100%; }

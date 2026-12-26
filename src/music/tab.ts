@@ -89,6 +89,7 @@ export function toggleNote(beat: TabBeat, p: { string: number; fret: number }): 
 // ---------- Text-Tabs ----------
 
 const STANDARD: Record<number, number[]> = { 4: [28, 33, 38, 43], 5: [23, 28, 33, 38, 43], 6: [40, 45, 50, 55, 59, 64], 7: [35, 40, 45, 50, 55, 59, 64] };
+export const standardTuning = (strings: number): number[] => [...STANDARD[strings]];
 const LINE = /^\s*(?:([A-Ga-gHh][#b♯♭]?)\s*)?[|:\]]?([-–—0-9hpbrstvxXoO~/\\|()<>^*=.\s]+)$/;
 
 /** Liest Tabs in Textform. Länge und Rhythmus ergeben sich aus den Abständen im Text. */

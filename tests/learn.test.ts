@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GENRES } from '../src/data/genres';
 import { LEARN_GROUPS } from '../src/data/learnScales';
 import { TUNINGS, mod12, parseIntervals } from '../src/music/notes';
 import { scaleShapes } from '../src/music/shapes';
@@ -22,6 +23,16 @@ describe('Tonleitern für Learn', () => {
       seen.set(key, x.id);
     }
   });
+  it('kennt jede Tonleiter der Musikrichtungen', () => {
+    const ids = new Set(all.map((x) => x.id));
+    expect(new Set(GENRES.map((g) => g.id)).size).toBe(GENRES.length);
+    for (const g of GENRES) {
+      expect(g.scales.filter((x) => !ids.has(x)), g.name).toEqual([]);
+      expect(new Set(g.scales).size, g.name).toBe(g.scales.length);
+      expect(g.tip, g.name).toBeTruthy();
+    }
+    expect(GENRES.map((g) => g.name)).toEqual(expect.arrayContaining(['Doom Metal', 'Düster und okkult (satanisch)', 'Psychedelic Rock']));
+  });
   it('zeigt die fünf bekannten Bilder der A-Moll-Pentatonik', () => {
     expect(text(9, 'minorPentatonic')).toEqual([
       '5-8 5-7 5-7 5-7 5-8 5-8', '8-10 7-10 7-10 7-9 8-10 8-10', '10-12 10-12 10-12 9-12 10-13 10-12',
@@ -37,7 +48,9 @@ describe('Tonleitern für Learn', () => {
       const has = new Set(semis.map((v) => mod12(root + v)));
       const shapes = scaleShapes(root, semis, t.midi, 22);
       const id = [x.id, t.id, root].join(' ');
-      expect(shapes.length, id).toBe(semis.length);
+      expect(shapes.length, id).toBeLessThanOrEqual(semis.length);
+      expect(shapes.length, id).toBeGreaterThanOrEqual(3);
+      expect(new Set(shapes.map((s) => s.notes.map((n) => n.string * 100 + n.fret).join())).size, id).toBe(shapes.length);
       for (const s of shapes) {
         expect(s.to - s.from, id).toBeLessThanOrEqual(7);
         // Bei sehr großen Lücken (Istrisch) bleibt eine Saite leer

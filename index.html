@@ -28,6 +28,7 @@
   <div id="app" data-mode="home" hidden>
     <header class="row top">
       <button class="icon" id="goHome" aria-label="Startseite"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
+      <label class="pick learn genre"><span>Musikrichtung</span><select id="learnGenre" aria-label="Musikrichtung"></select></label>
       <label class="pick learn wide"><span>Tonleiter</span><select id="learnScale"></select></label>
       <label class="pick learn"><span>Hauptton</span><select id="learnRoot"></select></label>
       <label class="pick learn"><span>Stimmung</span><select id="learnTuning"></select></label>
@@ -121,8 +122,9 @@
     <div class="fields">
       <div class="choices">
         <button data-tabs="new"><b>Selbst schreiben</b><span>Tippe deine Töne auf dem Hals ein.</span></button>
-        <button data-tabs="file"><b>Datei laden</b><span>Guitar Pro, MusicXML oder Text</span></button>
+        <button data-tabs="file"><b>Datei laden</b><span>PDF, Guitar Pro, MusicXML oder Text</span></button>
       </div>
+      <p>Bei PDFs schätzt Tunes den Rhythmus aus den Abständen. Fotos und Scans gehen nicht.</p>
       <input type="file" id="tabFile" hidden>
       <h3>Songsterr-Link</h3>
       <input type="url" id="tabLink" placeholder="https://www.songsterr.com/a/wsa/…" aria-label="Songsterr-Link" autocomplete="off">

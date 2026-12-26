@@ -9,7 +9,7 @@ export function readScore(data: Uint8Array, fileName: string): Tab {
   try {
     score = importer.ScoreLoader.loadScoreFromBytes(data);
   } catch {
-    throw new Error('Diese Datei lässt sich nicht lesen. Geeignet sind Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3) und MusicXML.');
+    throw new Error('Diese Datei lässt sich nicht lesen. Geeignet sind PDF, Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3) und MusicXML.');
   }
   const generator = new midi.MidiFileGenerator(score, null, new midi.AlphaSynthMidiFileHandler(new midi.MidiFile()));
   generator.generate();

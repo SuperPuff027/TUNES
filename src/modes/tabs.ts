@@ -329,6 +329,8 @@ export class TabsMode {
       const bytes = new Uint8Array(await file.arrayBuffer());
       let tab: Tab;
       if (/\.(txt|tab)$/i.test(file.name)) tab = parseTextTab(new TextDecoder().decode(bytes), file.name.replace(/\.[^.]+$/, ''), 100);
+      // PDF am Inhalt erkennen, denn manche Handys geben die Endung nicht mit
+      else if (new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF-')) tab = await (await import('../pdf-import')).readPdf(bytes, file.name);
       else tab = (await import('../tabs-import')).readScore(bytes, file.name);
       if (link) Object.assign(tab, { link: link.url });
       this.store(tab);
